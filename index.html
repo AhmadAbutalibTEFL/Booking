@@ -291,6 +291,11 @@ html,body{max-width:100%;overflow-x:hidden}
 .av-card{position:relative;overflow:hidden}.av-fin .av-t b{animation:avglow 1.2s ease both}@keyframes avglow{0%{color:var(--ink);text-shadow:none}35%{color:#1f9d55;text-shadow:0 0 12px rgba(31,157,85,.45)}70%{color:#c8940a;text-shadow:0 0 14px rgba(230,176,30,.6)}100%{color:var(--ink);text-shadow:none}}.av-coins{position:absolute;inset:0;pointer-events:none;overflow:hidden}.av-coins i{position:absolute;top:44%;inset-inline-start:50%;width:20px;height:20px;margin:-10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a0,#f2b705 60%,#b8860b);border:1.5px solid #b8860b;box-shadow:0 1px 3px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:700;color:#7a5200;opacity:0;animation:avcoin 1.3s cubic-bezier(.2,.7,.3,1) var(--d) both}@keyframes avcoin{0%{opacity:0;transform:translate(0,0) scale(.4)}12%{opacity:1}45%{transform:translate(var(--dx),var(--up)) scale(1) rotateY(180deg)}100%{opacity:0;transform:translate(calc(var(--dx)*1.25),var(--fall)) scale(.9) rotateY(540deg)}}@media(prefers-reduced-motion:reduce){.av-coins{display:none}.av-fin .av-t b{animation:none}}
 .av-top{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:8px 0 2px}.av-goal{display:flex;align-items:center;gap:10px;min-width:0}.av-rg{position:relative;width:40px;height:40px;flex:none}.av-rgf{stroke:var(--pri);stroke-dashoffset:var(--o)}.av-rg.hit .av-rgf{stroke:#1f9d55}.av-rg i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:15px;font-weight:700;color:#1f9d55}.av-gt{min-width:0}.av-gt small{display:block;color:var(--mut);font-size:12px}.av-gt b{display:block;font-size:15px;white-space:nowrap}.av-sk{margin-inline-start:auto;font-size:13px;font-weight:600;padding:6px 10px;border-radius:999px;background:rgba(245,166,35,.16);color:#8a5a00;white-space:nowrap}:root[data-theme=dark] .av-sk{color:#f3c36b}.av-go .av-rgf{animation:avring 1s cubic-bezier(.2,.8,.2,1) .15s both}@keyframes avring{from{stroke-dashoffset:94.2}}.av-ms{display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:4px 4px 4px 12px;border-radius:12px;background:rgba(31,157,85,.12);color:var(--ink);font-size:14px}.av-ms .av-mt{flex:1;min-width:0}.av-ms button{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--mut);font-size:22px;cursor:pointer;padding:0}.av-on .av-ms{animation:avpop .5s ease both}.pd-ck{margin-inline-start:6px;vertical-align:-4px}.pd-ck path{stroke-dasharray:16;animation:pdck .5s ease .1s both}.pd-ck circle{stroke-dasharray:51;animation:pdck2 .5s ease both}@keyframes pdck{from{stroke-dashoffset:16}to{stroke-dashoffset:0}}@keyframes pdck2{from{stroke-dashoffset:51}to{stroke-dashoffset:0}}.pd-fx{animation:pdfx 1.6s ease both}@keyframes pdfx{0%,100%{background:transparent}25%{background:rgba(31,157,85,.12)}}.cr-pulse .cr-ring{animation:crpulse 1.3s ease-in-out 1s 2}@keyframes crpulse{50%{transform:scale(1.1)}}@media(prefers-reduced-motion:reduce){.av-go .av-rgf,.av-on .av-ms,.pd-ck path,.pd-ck circle,.pd-fx,.cr-pulse .cr-ring{animation:none}}
 .av-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -4px}.av-track::-webkit-scrollbar{display:none}.av-s{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:0 4px;scroll-snap-align:start;scroll-snap-stop:always;position:relative;display:flex;flex-direction:column;justify-content:center}.av-dots{display:flex;justify-content:center;gap:0;margin-top:4px}.av-d{width:28px;height:28px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.av-d i{width:7px;height:7px;border-radius:50%;background:var(--line);transition:width .2s,background .2s}.av-d.on i{width:18px;background:var(--pri)}@media(prefers-reduced-motion:reduce){.av-d i{transition:none}}.av-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.av-t{border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;min-width:0}.av-t small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av-t b{display:block;font-size:18px;margin-top:2px;white-space:nowrap}.av-t em{display:block;font-style:normal;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av-w{grid-column:1/-1}.av-n{margin:10px 0 0;font-size:12px}@media(max-width:340px){.av-t b{font-size:16px}}
+
+.bk-days{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:2px 4px 6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}.bk-days::-webkit-scrollbar{display:none}
+.bk-day{flex:none;min-width:58px;min-height:64px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:6px 8px;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start}.bk-day small{font-size:12px;color:var(--mut);white-space:nowrap;line-height:1.2}.bk-day b{font-size:19px;line-height:1.2}.bk-day.on{background:var(--pri);border-color:var(--pri);color:#fff}.bk-day.on small{color:#fff}
+.bk-times{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}.bk-time{min-height:46px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap;padding:0 4px}.bk-time.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.bk-names{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.bk-names .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <script>(function(){function show(m){if(!document.body){document.addEventListener('DOMContentLoaded',function(){show(m)});return}var d=document.getElementById('bmcFatal');if(!d){d=document.createElement('div');d.id='bmcFatal';d.setAttribute('role','alert');d.style.cssText='position:fixed;z-index:99999;left:8px;right:8px;bottom:8px;background:#fff;color:#7a0010;border:2px solid #b00020;border-radius:12px;padding:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);max-height:50vh;overflow:auto;direction:ltr;text-align:left';document.body.appendChild(d)}d.innerHTML='<b>Something went wrong.</b> Please reload. If it keeps happening, send a screenshot of this box.<br><code style="white-space:pre-wrap;word-break:break-all"></code><br><button type="button" onclick="location.reload()" style="margin-top:6px;padding:6px 12px">Reload</button>';d.querySelector('code').textContent=m}window.__bmcFatal=show;window.addEventListener('error',function(e){show((e.message||'error')+'  @ '+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno)})})();</script>
@@ -355,7 +360,7 @@ const T = {
   how2:'2. Choose your lesson duration and pick an available day and time.',
   how3:'3. Book a single lesson or a weekly recurring time slot and manage your schedule anytime.',
   invited:'You’ve been invited to join BookMyClass as a teacher. Sign in with Google to set up your account.',
-  login:'Continue with Google',signToBook:'Sign in with Google to see available times and book your lesson.',
+  login:'Continue with Google',signToBook:'Sign in with Google to see available times and book your lesson.',today:'Today',whoFor:'Who is the lesson for?',whoHint:'Booking for your child? Change this to their name.',signAtEnd:'You will sign in with Google, then confirm.',slotGone:'That time was just taken. Please pick another.',
   bookWith:'Book a lesson with',badLink:'This booking link isn’t valid, or the teacher isn’t available right now.',
   len:'Lesson length',min:'min',day:'Choose a day',time:'Choose a time',pickDay:'Select a day…',pickTime:'Select a time…',
   tz:'Times shown in your time zone',none:'No free times in the selected range.',noTypes:'This teacher hasn’t set up lessons yet.',
@@ -418,7 +423,7 @@ const T = {
   how2:'٢. اختر مدة الحصة واليوم والوقت المناسبين لك.',
   how3:'٣. أكّد حجزك لحصة واحدة أو لحصة أسبوعية متكررة، وأدر مواعيدك في أي وقت.',
   invited:'تمت دعوتك للانضمام إلى BookMyClass كمعلم. سجّل الدخول عبر Google لإعداد حسابك.',
-  login:'المتابعة باستخدام Google',signToBook:'سجّل الدخول عبر Google لعرض الأوقات المتاحة وحجز حصتك.',
+  login:'المتابعة باستخدام Google',signToBook:'سجّل الدخول عبر Google لعرض الأوقات المتاحة وحجز حصتك.',today:'اليوم',whoFor:'لمن هذه الحصة؟',whoHint:'تحجز لابنك أو ابنتك؟ غيّر الاسم إلى اسمه.',signAtEnd:'ستسجّل الدخول عبر Google ثم تؤكد الحجز.',slotGone:'هذا الوقت حُجز للتو. اختر وقتًا آخر.',
   bookWith:'احجز حصة مع',badLink:'رابط الحجز هذا غير صالح، أو أن المعلم غير متاح حاليًا.',
   len:'مدة الحصة',min:'دقيقة',day:'اختر اليوم',time:'اختر الوقت',pickDay:'اختر يومًا…',pickTime:'اختر وقتًا…',
   tz:'الأوقات معروضة حسب منطقتك الزمنية',none:'لا توجد أوقات متاحة في الفترة المحددة.',noTypes:'لم يُعدّ المعلم حصصه بعد.',
@@ -1399,32 +1404,39 @@ async function loadTeacher(){
   const r = await sb.from('teachers').select(TCOLS).eq('slug',S.slug).maybeSingle();
   S.t = r.data || null; S.bad = !S.t;
 }
+function stuKey(){return S.user?'bmc_stu:'+S.user.id:null}
+function stuGet(){ try{ const k=stuKey(); const v=k&&JSON.parse(ls.get(k)||'null'); return (v&&Array.isArray(v.names))?v:{names:[],phone:''} }catch(e){ return {names:[],phone:''} } }
+function stuSave(name,phone){ const k=stuKey(); if(!k) return; const v=stuGet(); v.names=[name].concat(v.names.filter(x=>x!==name)).slice(0,4); if(phone) v.phone=phone; ls.set(k,JSON.stringify(v)); }
+function pendSave(){ if(S.slug&&S.ty&&S.slot) ls.set('bmc_pend',JSON.stringify({slug:S.slug,ty:S.ty.id,slot:S.slot,t:Date.now()})); }
+function pendTake(){ let p=null; try{ p=JSON.parse(ls.get('bmc_pend')||'null') }catch(e){} ls.del('bmc_pend'); return (p&&p.slug===S.slug&&Date.now()-p.t<30*60000)?p:null; }
 async function loadBook(keep){
-  if(!S.user||!S.t) return;
+  if(!S.t) return;
   const seq=(S._bookSeq=(S._bookSeq||0)+1);
-  const id=S.t.id, ty=keep&&S.ty&&S.ty.id, err=keep?S.err:'';
-  S.ty=null;S.day=null;S.slot=null;S.slots={};S.done=null;S.err=err;
-  const [a,b,c,r] = await Promise.all([
-    sb.from('session_types').select('*').eq('teacher_id',id).eq('is_active',true).order('duration_min'),
-    sb.from('availability_rules').select('*').eq('teacher_id',id),
-    sb.from('availability_exceptions').select('*').eq('teacher_id',id),
-    sb.rpc('get_busy_times',{p_teacher:id,p_from:new Date().toISOString(),p_to:new Date(Date.now()+85*864e5).toISOString()})]);
+  const id=S.t.id, pend=S.user?pendTake():null, ty=pend?pend.ty:(keep&&S.ty&&S.ty.id), err=keep?S.err:'';
+  S.ty=null;S.day=null;S.slot=null;S.slots={};S.done=null;S.err=err;S.pubErr=false;
+  const A=await sb.from('session_types').select('*').eq('teacher_id',id).eq('is_active',true).order('duration_min');
   if(seq!==S._bookSeq) return;  // a newer load won; do not overwrite the current booking view
-  S.types=a.data||[]; S.rules=b.data||[]; S.exc=c.data||[];
-  S.busy=(r.data||[]).map(x=>[Date.parse(x.starts_at),Date.parse(x.blocked_until)]);
+  S.types=A.data||[];
   S.ty=(ty&&S.types.find(x=>x.id===ty)) || (S.types.length===1?S.types[0]:null);
-  await build(); S.loaded=id;
+  await build(); if(seq!==S._bookSeq) return;
+  if(S.user&&pend&&S.ty&&S.ty.id===pend.ty){
+    const k=Object.keys(S.slots).find(d=>S.slots[d].includes(pend.slot));
+    if(k){S.day=k;S.slot=pend.slot;S.err='';} else {S.err=tr('slotGone');}
+  }
+  S.loaded=id;
 }
 async function build(){
   S.slots={}; S.slotState={}; S.day=null; S.slot=null; if(!S.t||!S.ty) return;
-  const {data,error}=await sb.rpc('get_available_slots',{p_teacher:S.t.id,p_session_type:S.ty.id,p_from:null,p_days:S.rs?28:14});
-  if(error){console.warn('get_available_slots failed',error); S.err=tr('m_ttLoadErr'); return}
+  const {data,error}=await sb.rpc(S.user?'get_available_slots':'get_public_slots',{p_teacher:S.t.id,p_session_type:S.ty.id,p_from:null,p_days:S.rs?28:14});
+  if(error){console.warn('slots failed',error); if(S.user) S.err=tr('m_ttLoadErr'); else S.pubErr=true; return}
+  S.day=null;
   (data||[]).forEach(r=>{
     if(r.state==='closed') return;
     const ms=Date.parse(r.slot_start), k=new Date(ms).toLocaleDateString('en-CA');
     (S.slots[k]=S.slots[k]||[]).push(ms); S.slotState[ms]=r.state;
   });
   Object.values(S.slots).forEach(a=>a.sort((x,y)=>x-y));
+  const d0=Object.keys(S.slots).sort()[0]; if(d0&&!S.rs) S.day=d0;
 }
 
 // ---- navigation ----
@@ -1477,7 +1489,7 @@ async function restoreAppRoute(st){
   if(S.modal&&S.modal.refreshErr){_refreshRetry=_refreshGiveUp=null;_mutBusy=false;}
   S.done=null; S.err=''; S.msg=''; S.modal=null; S.rs=null; S.rsAsTeacher=false;
   await loadTeacher();
-  if(S.slug&&S.user&&S.t) await loadBook();
+  if(S.slug&&S.t) await loadBook();
   else if(S.user&&S.me?.teacher) await loadDash();
   render();
 }
@@ -1503,16 +1515,17 @@ async function loadAdminOverview(){
 function setCalMode(m){S.calMode=m;render()}
 async function pickType(id){S.ty=S.types.find(x=>x.id===id);await build();render()}
 function pickDay(k){S.day=k||null;S.slot=null;render()}
-function pickSlot(v){S.slot=v?+v:null;render()}
+function pickSlot(v){S.slot=v?+v:null;render();if(S.slot) setTimeout(()=>{const e=document.getElementById('bkDetails'); if(e&&e.scrollIntoView) e.scrollIntoView({block:'nearest',behavior:(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)?'auto':'smooth'})},30)}
 function closeModal(){if(S.modal&&S.modal.busy)return;S.modal=null;_refreshRetry=_refreshGiveUp=null;_mutBusy=false;render()}
 
 // ---- auth ----
 async function signIn(){
   if(S.slug) ls.set('next',S.slug);
+  pendSave();
   if(inviteLive()&&hasInvite()) ls.set('inviteGo',String(Date.now()));
   await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/'}});
 }
-async function signOut(){await sb.auth.signOut();S.pay=null;S.inc=null;S.incErr=false;S.user=null;S.me=null;S.mine=[];S.rs=null;S.loaded=null;S.reg=false;S.modal=null;render()}
+async function signOut(){const _k=stuKey(); if(_k) ls.del(_k); ls.del('bmc_pend'); await sb.auth.signOut();S.pay=null;S.inc=null;S.incErr=false;S.user=null;S.me=null;S.mine=[];S.rs=null;S.loaded=null;S.reg=false;S.modal=null;render()}
 
 // ---- booking actions ----
 async function contactFor(id){
@@ -1557,6 +1570,7 @@ async function book(){
     // earned points load in parallel, then show the complete success card once,
     // so nothing pops in afterwards.
     if(submit) submit.textContent=lang==='ar'?'تم الحجز! جارٍ التجهيز…':'Booked! Finishing up…';
+    if(!createdForTeacher){ stuSave(n,ph); S.sn=null; }
     const done={start:S.slot,name:n,type:S.ty,t:S.t,meeting:'',whatsapp:'',recurring:mode!=='once',skipped};
     S.renderHold=true;
     try{
@@ -1918,13 +1932,20 @@ function viewLanding(){
     +'</div>';
 }
 
+function stuField(){
+  const v=stuGet(), nm=S.sn!=null?S.sn:(v.names[0]||(S.user&&S.user.user_metadata&&(S.user.user_metadata.full_name||S.user.user_metadata.name))||'');
+  const others=v.names.filter(x=>x!==nm).slice(0,3);
+  return '<label class="mut" for="sn" style="margin:0 0 4px;display:block"><b>'+tr('whoFor')+'</b></label><input id="sn" autocomplete="name" value="'+esc(nm)+'" oninput="S.sn=this.value" placeholder="'+esc(tr('name'))+'" maxlength="80"><p class="mut" style="margin:-4px 0 8px;font-size:13px">'+tr('whoHint')+'</p>'
+    +(others.length?'<div class="bk-names" role="group" aria-label="'+esc(tr('whoFor'))+'">'+others.map(x=>'<button type="button" class="chip" onclick="setStu(this.dataset.n)" data-n="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div>':'');
+}
+function setStu(n){S.sn=n;render()}
 function viewBook(){
   if(S.bad) return '<div class="card err">'+tr('badLink')+'</div>';
   if(!S.t) return '';
   if(S.done) return doneCard();
   let h=adminBanner()+(S.t.is_active===false?'<div class="card err">'+tr('m_pausedPublic')+'</div>':'')+teacherCard(S.t);
   if(S.teacherBooking) h+='<div class="card"><div class="row" style="justify-content:space-between"><b>'+(lang==='ar'?'حجز حصة لطالب من لوحة المعلم':'Teacher booking for a student')+'</b><button class="chip" onclick="stopTeacherBooking()">'+tr('back')+'</button></div></div>';
-  if(!S.user) return h+'<div class="card ok"><p>'+tr('signToBook')+'</p><button class="btn" onclick="signIn()">'+tr('login')+'</button></div>';
+  if(!S.user&&(S.pubErr||S.loaded!==S.t.id)) return h+'<div class="card ok"><p>'+tr('signToBook')+'</p><button class="btn" onclick="signIn()">'+tr('login')+'</button></div>';
   if(S.loaded!==S.t.id) return h+'<div class="card mut">…</div>';
   if(S.rs) h+='<div class="card"><h2>'+tr('changing')+': '+esc(S.rs.student_name)+(S.rsScope==='future'?' <span class="badge">'+tr('weeklyBadge')+'</span>':'')+'</h2><p class="mut">'+fF(Date.parse(S.rs.starts_at))+'</p><button class="chip" onclick="stopResched()">'+tr('back')+'</button></div>';
   else h+='<div class="card"><h2><span class="n">1</span>'+tr('len')+'</h2>'+(S.types.length
@@ -1932,18 +1953,19 @@ function viewBook(){
     : '<p class="mut">'+tr('noTypes')+'</p>')+'</div>';
   if(S.ty){
     const days=Object.keys(S.slots).sort(), dur=S.ty.duration_min*6e4;
-    h+='<div class="card"><h2><span class="n">2</span>'+tr('day')+'</h2>';
+    h+='<div class="card"><h2>'+tr('day')+'</h2>';
     if(days.length){
-      h+='<select onchange="pickDay(this.value)"><option value="">'+tr('pickDay')+'</option>'+days.map(k=>'<option value="'+k+'"'+(S.day===k?' selected':'')+'>'+fD(k)+'</option>').join('')+'</select>';
-      if(S.day) h+='<h2 style="margin-top:6px">'+tr('time')+'</h2><select onchange="pickSlot(this.value)"><option value="">'+tr('pickTime')+'</option>'+S.slots[S.day].map(s=>'<option value="'+s+'"'+(S.slot===s?' selected':'')+'>'+fT(s)+' – '+fT(s+dur)+(S.slotState&&S.slotState[s]==='jit'?' ⚡':'')+'</option>').join('')+'</select>';
-      h+='<p class="mut" style="margin:0">'+tr('tz')+': '+esc(Intl.DateTimeFormat().resolvedOptions().timeZone)+'</p>';
+      h+='<div class="bk-days" role="listbox" aria-label="'+esc(tr('day'))+'">'+days.map(k=>{const dt=new Date(k+'T12:00'), today=k===new Date().toLocaleDateString('en-CA');
+        return '<button type="button" class="bk-day'+(S.day===k?' on':'')+'" role="option" aria-selected="'+(S.day===k)+'" onclick="pickDay(\''+k+'\')"><small>'+(today?esc(tr('today')):dt.toLocaleDateString(loc(),{weekday:'short'}))+'</small><b>'+dt.toLocaleDateString(loc(),{day:'numeric'})+'</b><small>'+dt.toLocaleDateString(loc(),{month:'short'})+'</small></button>'}).join('')+'</div>';
+      if(S.day) h+='<h2 style="margin:12px 0 6px">'+tr('time')+'</h2><div class="bk-times">'+S.slots[S.day].map(x=>'<button type="button" class="bk-time'+(S.slot===x?' on':'')+'" aria-pressed="'+(S.slot===x)+'" onclick="pickSlot('+x+')">'+fT(x)+(S.slotState&&S.slotState[x]==='jit'?' ⚡':'')+'</button>').join('')+'</div>';
+      h+='<p class="mut" style="margin:10px 0 0">'+tr('tz')+': '+esc(Intl.DateTimeFormat().resolvedOptions().timeZone)+'</p>';
     } else h+='<p class="mut">'+tr('none')+'</p>';
     h+='</div>';
   }
   if(S.slot){
-    h+='<div class="card"><h2><span class="n">3</span>'+tr('details')+'</h2>'+(S.err?'<div class="err">'+esc(S.err)+'</div>':'')+'<p><b>'+fF(S.slot)+'</b> · '+S.ty.duration_min+' '+tr('min')+'</p>';
+    h+='<div class="card" id="bkDetails"><h2>'+tr('details')+'</h2>'+(S.err?'<div class="err">'+esc(S.err)+'</div>':'')+'<p><b>'+fF(S.slot)+'</b> · '+S.ty.duration_min+' '+tr('min')+'</p>';
     h+=S.rs?'<button class="btn" id="rsBtn" onclick="doResched()">'+tr('confirmNew')+'</button>'
-      :'<input id="sn" list="knownStudents" oninput="fillKnown(this)" placeholder="'+(S.teacherBooking?tr('existingStudent'):tr('name'))+'"><datalist id="knownStudents">'+(S.teacherBooking?[...new Set(S.dBk.map(b=>b.student_name).filter(Boolean))].sort().map(n=>'<option value="'+esc(n)+'">').join(''):'')+'</datalist><input id="ph" type="tel" placeholder="'+tr('phone')+'">'+((S.t&&S.t.allow_forever_booking)?'<label class="mut">'+tr('recurringChoice')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringWeekly" value="weekly" onchange="document.getElementById(\'recurrenceCountWrap\').hidden=true"> '+tr('weeklyRecurring')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringFixed" value="fixed" checked onchange="document.getElementById(\'recurrenceCountWrap\').hidden=false"> '+tr('fixedCount')+'</label><div id="recurrenceCountWrap"><label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small></div><p class="mut">'+tr('recurringHintOpen')+'</p>':'<label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small><p class="mut">'+tr('recurringHint')+'</p>')+(S.teacherBooking?payPickHtml():'')+'<button class="btn" onclick="book()">'+tr('book')+'</button>';
+      :!S.user?'<button class="btn" onclick="signIn()">'+tr('login')+'</button><p class="mut" style="margin:8px 0 0">'+tr('signAtEnd')+'</p>':(S.teacherBooking?'<input id="sn" list="knownStudents" oninput="fillKnown(this)" placeholder="'+tr('existingStudent')+'">':stuField())+'<datalist id="knownStudents">'+(S.teacherBooking?[...new Set(S.dBk.map(b=>b.student_name).filter(Boolean))].sort().map(n=>'<option value="'+esc(n)+'">').join(''):'')+'</datalist><input id="ph" type="tel" placeholder="'+tr('phone')+'" value="'+(S.teacherBooking?'':esc(stuGet().phone||''))+'">'+((S.t&&S.t.allow_forever_booking)?'<label class="mut">'+tr('recurringChoice')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringWeekly" value="weekly" onchange="document.getElementById(\'recurrenceCountWrap\').hidden=true"> '+tr('weeklyRecurring')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringFixed" value="fixed" checked onchange="document.getElementById(\'recurrenceCountWrap\').hidden=false"> '+tr('fixedCount')+'</label><div id="recurrenceCountWrap"><label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small></div><p class="mut">'+tr('recurringHintOpen')+'</p>':'<label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small><p class="mut">'+tr('recurringHint')+'</p>')+(S.teacherBooking?payPickHtml():'')+(S.user?'<button class="btn" onclick="book()">'+tr('book')+'</button>':'<button class="btn" onclick="signIn()">'+tr('login')+'</button><p class="mut" style="margin:8px 0 0">'+tr('signAtEnd')+'</p>');
     h+='</div>';
   } else if(S.err) h+='<div class="card err">'+esc(S.err)+'</div>';
   return h;
@@ -2671,7 +2693,7 @@ async function init(){
     if((u?.id||null)!==(S.user?.id||null)) setTimeout(async()=>{
       S.user=u; S.loaded=null; S.done=null;
       if(u){await Promise.all([loadMe(),loadMine()])} else {S.me=null;S.mine=[]}
-      if(S.slug&&S.t&&u) await loadBook();
+      if(S.slug&&S.t) await loadBook();
       S.reg = !!(u&&S.me&&!S.me.teacher&&hasInvite()&&inviteLive()&&!S.slug);
       render();
     },0);
