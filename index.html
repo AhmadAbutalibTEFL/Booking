@@ -1417,7 +1417,8 @@ async function loadBook(keep){
   const A=await sb.from('session_types').select('*').eq('teacher_id',id).eq('is_active',true).order('duration_min');
   if(seq!==S._bookSeq) return;  // a newer load won; do not overwrite the current booking view
   S.types=A.data||[];
-  S.ty=(ty&&S.types.find(x=>x.id===ty)) || (S.types.length===1?S.types[0]:null);
+  const last=S.rs?null:ls.get('bmc_ty:'+(S.slug||''));
+  S.ty=(ty&&S.types.find(x=>x.id===ty)) || (last&&S.types.find(x=>x.id===last)) || (S.types.length===1||!S.rs?S.types[Math.floor(S.types.length/2)]:null) || null;  // types are sorted shortest first: default is the middle one (of 2 = the longer, of 3 = the middle)
   await build(); if(seq!==S._bookSeq) return;
   if(S.user&&pend&&S.ty&&S.ty.id===pend.ty){
     const k=Object.keys(S.slots).find(d=>S.slots[d].includes(pend.slot));
@@ -1570,7 +1571,7 @@ async function book(){
     // earned points load in parallel, then show the complete success card once,
     // so nothing pops in afterwards.
     if(submit) submit.textContent=lang==='ar'?'تم الحجز! جارٍ التجهيز…':'Booked! Finishing up…';
-    if(!createdForTeacher){ stuSave(n,ph); S.sn=null; }
+    if(!createdForTeacher){ stuSave(n,ph); S.sn=null; if(S.slug&&S.ty) ls.set('bmc_ty:'+S.slug,S.ty.id); }
     const done={start:S.slot,name:n,type:S.ty,t:S.t,meeting:'',whatsapp:'',recurring:mode!=='once',skipped};
     S.renderHold=true;
     try{
