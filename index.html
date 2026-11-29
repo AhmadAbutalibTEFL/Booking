@@ -1418,7 +1418,7 @@ async function loadBook(keep){
   if(seq!==S._bookSeq) return;  // a newer load won; do not overwrite the current booking view
   S.types=A.data||[];
   const last=S.rs?null:ls.get('bmc_ty:'+(S.slug||''));
-  S.ty=(ty&&S.types.find(x=>x.id===ty)) || (last&&S.types.find(x=>x.id===last)) || (S.types.length===1||!S.rs?S.types[0]:null) || null;  // types are sorted shortest first
+  S.ty=(ty&&S.types.find(x=>x.id===ty)) || (last&&S.types.find(x=>x.id===last)) || (S.types.length===1||!S.rs?S.types[Math.floor(S.types.length/2)]:null) || null;  // types are sorted shortest first: default is the middle one (of 2 = the longer, of 3 = the middle)
   await build(); if(seq!==S._bookSeq) return;
   if(S.user&&pend&&S.ty&&S.ty.id===pend.ty){
     const k=Object.keys(S.slots).find(d=>S.slots[d].includes(pend.slot));
