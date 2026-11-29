@@ -2700,7 +2700,7 @@ async function init(){
   });
   if(S.user) await Promise.all([loadMe(),loadMine()]);
   await loadTeacher();
-  if(S.slug&&S.user&&S.t) await loadBook();
+  if(S.slug&&S.t) await loadBook();
   S.reg = !!(S.user&&S.me&&!S.me.teacher&&hasInvite()&&inviteLive()&&!S.slug);
   S.ready=true; render(); hideSplash();
 }
