@@ -288,6 +288,7 @@ html,body{max-width:100%;overflow-x:hidden}
 .inc-per{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.inc-per .chip{min-height:44px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .inc-per .chip{font-size:13px}.cr-hr h2{font-size:18px}
 .av-t{position:relative}.av-tr{position:absolute;top:4px;inset-inline-end:6px;font-size:13px;line-height:1}.av-play .av-t{animation:avpop .5s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--i)*70ms)}.av-play .av-tr{animation:avwig 1.2s ease-in-out .9s 1 both}@keyframes avpop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}@keyframes avwig{0%,100%{transform:rotate(0) scale(1)}30%{transform:rotate(-14deg) scale(1.25)}60%{transform:rotate(12deg) scale(1.25)}}@media(prefers-reduced-motion:reduce){.av-play .av-t,.av-play .av-tr{animation:none}}
+.av-card{position:relative;overflow:hidden}.av-fin .av-t b{animation:avglow 1.2s ease both}@keyframes avglow{0%{color:var(--ink);text-shadow:none}35%{color:#1f9d55;text-shadow:0 0 12px rgba(31,157,85,.45)}70%{color:#c8940a;text-shadow:0 0 14px rgba(230,176,30,.6)}100%{color:var(--ink);text-shadow:none}}.av-coins{position:absolute;inset:0;pointer-events:none;overflow:hidden}.av-coins i{position:absolute;top:44%;inset-inline-start:50%;width:20px;height:20px;margin:-10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a0,#f2b705 60%,#b8860b);border:1.5px solid #b8860b;box-shadow:0 1px 3px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:700;color:#7a5200;opacity:0;animation:avcoin 1.3s cubic-bezier(.2,.7,.3,1) var(--d) both}@keyframes avcoin{0%{opacity:0;transform:translate(0,0) scale(.4)}12%{opacity:1}45%{transform:translate(var(--dx),var(--up)) scale(1) rotateY(180deg)}100%{opacity:0;transform:translate(calc(var(--dx)*1.25),var(--fall)) scale(.9) rotateY(540deg)}}@media(prefers-reduced-motion:reduce){.av-coins{display:none}.av-fin .av-t b{animation:none}}
 .av-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.av-t{border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;min-width:0}.av-t small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av-t b{display:block;font-size:18px;margin-top:2px;white-space:nowrap}.av-t em{display:block;font-style:normal;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av-w{grid-column:1/-1}.av-n{margin:10px 0 0;font-size:12px}@media(max-width:340px){.av-t b{font-size:16px}}
 </style>
 <script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
@@ -1001,23 +1002,33 @@ function incAvgData(LL,cur){
   let best=null, low=null; ws.forEach(w=>{ if(!best||W[w]>W[best]) best=w; if(!low||W[w]<W[low]) low=w; });
   return {n,avg,mo:avg==null?null:avg*52/12,yr:avg==null?null:avg*52,ytd,last:W[last]||0,best:best&&{w:best,v:W[best]},low:n>1?{w:low,v:W[low]}:null};
 }
+function avCoins(card){
+  const sar=(card.dataset.cur||'')==='SAR', box=document.createElement('div'); box.className='av-coins'; box.setAttribute('aria-hidden','true');
+  for(let i=0;i<16;i++){ const c=document.createElement('i'), a=(i/16)*Math.PI*2+Math.random()*.4, r=60+Math.random()*80;
+    c.style.cssText='--dx:'+Math.round(Math.cos(a)*r)+'px;--up:'+Math.round(-30-Math.random()*70-Math.abs(Math.sin(a))*40)+'px;--fall:'+Math.round(80+Math.random()*60)+'px;--d:'+Math.round(Math.random()*160)+'ms';
+    if(sar) c.textContent='﷼'; box.appendChild(c); }
+  card.appendChild(box); setTimeout(()=>box.remove(),1800);
+}
 function avPlay(){
   const cards=document.querySelectorAll('.av-card.av-play'); if(!cards.length) return; if(!S._avT) S._avT=Date.now();
-  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  clearTimeout(S._avTm);
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){ S._avDone=true; return; }
+  let last=0;
   cards.forEach(c=>c.querySelectorAll('b[data-v]').forEach((el,i)=>{
     const v=+el.dataset.v, cur=el.dataset.c, fin=el.textContent, t0=performance.now()+i*70, D=800;
-    if(!(v>0)) return; el.textContent=fmtMoney(0,cur);
+    if(!(v>0)) return; last=Math.max(last,i*70+D); el.textContent=fmtMoney(0,cur);
     const step=now=>{ const p=Math.min(1,Math.max(0,(now-t0)/D)), e=1-Math.pow(1-p,3);
       if(!el.isConnected) return; el.textContent=p>=1?fin:fmtMoney(Math.round(v*e),cur); if(p<1) requestAnimationFrame(step) };
     requestAnimationFrame(step);
   }));
+  S._avTm=setTimeout(()=>{ S._avDone=true; cards.forEach(c=>{ if(!c.isConnected) c=document.querySelector('.av-card'); if(!c) return; c.classList.add('av-fin'); avCoins(c); }); },last+80);
 }
 function incAvgCard(LL,c){
   const a=incAvgData(LL,c); if(!a.n&&!a.ytd) return '';
   const m=v=>v==null?'–':fmtMoney(Math.round(v),c);
   const wof=w=>tr('av_wof').replace('{d}',new Date(w+'T00:00:00Z').toLocaleDateString(loc(),{day:'numeric',month:'short',timeZone:'UTC'}));
   let ti=0; const tile=(k,v,sub,wide,raw,trophy)=>'<div class="av-t'+(wide?' av-w':'')+'" style="--i:'+(ti++)+'">'+(trophy?'<span class="av-tr" aria-hidden="true">🏆</span>':'')+'<small>'+tr(k)+'</small><b dir="ltr"'+(raw!=null?' data-v="'+Math.round(raw)+'" data-c="'+esc(c)+'"':'')+'>'+esc(v)+'</b>'+(sub?'<em dir="auto">'+esc(sub)+'</em>':'')+'</div>';
-  return '<div class="card av-card'+(S._avT&&Date.now()-S._avT>1800?'':' av-play')+'"><h2>'+tr('av_title')+' <span dir="ltr" class="mut">· '+esc(c)+'</span></h2><div class="av-g">'
+  return '<div class="card av-card'+(S._avDone||(S._avT&&Date.now()-S._avT>3000)?'':' av-play')+'" data-cur="'+esc(c)+'"><h2>'+tr('av_title')+' <span dir="ltr" class="mut">· '+esc(c)+'</span></h2><div class="av-g">'
     +tile('av_wk',m(a.avg),'',0,a.avg)+tile('av_last',m(a.last),'',0,a.last)
     +tile('av_mo',m(a.mo),'',0,a.mo)+tile('av_yr',m(a.yr),'',0,a.yr)
     +tile('av_best',a.best?m(a.best.v):'–',a.best?wof(a.best.w):'',0,a.best?a.best.v:null,!!a.best)+tile('av_low',a.low?m(a.low.v):'–',a.low?wof(a.low.w):'',0,a.low?a.low.v:null)
@@ -1425,7 +1436,7 @@ async function nav(slug){
   writeAppHistory('push');
   await loadTeacher(); if(S.t&&S.user) await loadBook(); render();
 }
-function setTab(t){S._avT=0;S.infoOpen=null;S.tab=t;if(t==='income'||t==='stats')S.inc=null;if(t==='credits'&&S.me&&S.me.teacher)loadCredits(true); if((t==='history'||t==='stats')&&S.me&&S.me.teacher)loadHistory(true);S.err='';S.msg='';writeAppHistory('push');if(t==='admin'&&S.me?.role==='admin')loadAdminOverview();render()}
+function setTab(t){S._avT=0;S._avDone=false;S.infoOpen=null;S.tab=t;if(t==='income'||t==='stats')S.inc=null;if(t==='credits'&&S.me&&S.me.teacher)loadCredits(true); if((t==='history'||t==='stats')&&S.me&&S.me.teacher)loadHistory(true);S.err='';S.msg='';writeAppHistory('push');if(t==='admin'&&S.me?.role==='admin')loadAdminOverview();render()}
 async function startTeacherBooking(){
   if(!S.me?.teacher) return;
   S.payPick=null;S.payPrice=null;S.payCur=null; S.teacherBooking=true; S.rs=null; S.rsAsTeacher=true; S.rsFrom=null; S.done=null; S.err='';
