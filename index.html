@@ -1002,7 +1002,7 @@ function incAvgData(LL,cur){
   return {n,avg,mo:avg==null?null:avg*52/12,yr:avg==null?null:avg*52,ytd,last:W[last]||0,best:best&&{w:best,v:W[best]},low:n>1?{w:low,v:W[low]}:null};
 }
 function avPlay(){
-  const cards=document.querySelectorAll('.av-card.av-play'); if(!cards.length) return; S._avPlayed=true;
+  const cards=document.querySelectorAll('.av-card.av-play'); if(!cards.length) return; if(!S._avT) S._avT=Date.now();
   if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   cards.forEach(c=>c.querySelectorAll('b[data-v]').forEach((el,i)=>{
     const v=+el.dataset.v, cur=el.dataset.c, fin=el.textContent, t0=performance.now()+i*70, D=800;
@@ -1017,7 +1017,7 @@ function incAvgCard(LL,c){
   const m=v=>v==null?'–':fmtMoney(Math.round(v),c);
   const wof=w=>tr('av_wof').replace('{d}',new Date(w+'T00:00:00Z').toLocaleDateString(loc(),{day:'numeric',month:'short',timeZone:'UTC'}));
   let ti=0; const tile=(k,v,sub,wide,raw,trophy)=>'<div class="av-t'+(wide?' av-w':'')+'" style="--i:'+(ti++)+'">'+(trophy?'<span class="av-tr" aria-hidden="true">🏆</span>':'')+'<small>'+tr(k)+'</small><b dir="ltr"'+(raw!=null?' data-v="'+Math.round(raw)+'" data-c="'+esc(c)+'"':'')+'>'+esc(v)+'</b>'+(sub?'<em dir="auto">'+esc(sub)+'</em>':'')+'</div>';
-  return '<div class="card av-card'+(S._avPlayed?'':' av-play')+'"><h2>'+tr('av_title')+' <span dir="ltr" class="mut">· '+esc(c)+'</span></h2><div class="av-g">'
+  return '<div class="card av-card'+(S._avT&&Date.now()-S._avT>1800?'':' av-play')+'"><h2>'+tr('av_title')+' <span dir="ltr" class="mut">· '+esc(c)+'</span></h2><div class="av-g">'
     +tile('av_wk',m(a.avg),'',0,a.avg)+tile('av_last',m(a.last),'',0,a.last)
     +tile('av_mo',m(a.mo),'',0,a.mo)+tile('av_yr',m(a.yr),'',0,a.yr)
     +tile('av_best',a.best?m(a.best.v):'–',a.best?wof(a.best.w):'',0,a.best?a.best.v:null,!!a.best)+tile('av_low',a.low?m(a.low.v):'–',a.low?wof(a.low.w):'',0,a.low?a.low.v:null)
@@ -1425,7 +1425,7 @@ async function nav(slug){
   writeAppHistory('push');
   await loadTeacher(); if(S.t&&S.user) await loadBook(); render();
 }
-function setTab(t){S._avPlayed=false;S.infoOpen=null;S.tab=t;if(t==='income'||t==='stats')S.inc=null;if(t==='credits'&&S.me&&S.me.teacher)loadCredits(true); if((t==='history'||t==='stats')&&S.me&&S.me.teacher)loadHistory(true);S.err='';S.msg='';writeAppHistory('push');if(t==='admin'&&S.me?.role==='admin')loadAdminOverview();render()}
+function setTab(t){S._avT=0;S.infoOpen=null;S.tab=t;if(t==='income'||t==='stats')S.inc=null;if(t==='credits'&&S.me&&S.me.teacher)loadCredits(true); if((t==='history'||t==='stats')&&S.me&&S.me.teacher)loadHistory(true);S.err='';S.msg='';writeAppHistory('push');if(t==='admin'&&S.me?.role==='admin')loadAdminOverview();render()}
 async function startTeacherBooking(){
   if(!S.me?.teacher) return;
   S.payPick=null;S.payPrice=null;S.payCur=null; S.teacherBooking=true; S.rs=null; S.rsAsTeacher=true; S.rsFrom=null; S.done=null; S.err='';
