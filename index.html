@@ -1002,9 +1002,9 @@ function incAvgData(LL,cur){
   let best=null, low=null; ws.forEach(w=>{ if(!best||W[w]>W[best]) best=w; if(!low||W[w]<W[low]) low=w; });
   return {n,avg,mo:avg==null?null:avg*52/12,yr:avg==null?null:avg*52,ytd,last:W[last]||0,best:best&&{w:best,v:W[best]},low:n>1?{w:low,v:W[low]}:null};
 }
-function avCoins(card){
+function avCoins(card,n){
   const sar=(card.dataset.cur||'')==='SAR', box=document.createElement('div'); box.className='av-coins'; box.setAttribute('aria-hidden','true');
-  for(let i=0;i<16;i++){ const c=document.createElement('i'), a=(i/16)*Math.PI*2+Math.random()*.4, r=60+Math.random()*80;
+  for(let i=0;i<n;i++){ const c=document.createElement('i'), a=(i/n)*Math.PI*2+Math.random()*.4, r=60+Math.random()*80;
     c.style.cssText='--dx:'+Math.round(Math.cos(a)*r)+'px;--up:'+Math.round(-30-Math.random()*70-Math.abs(Math.sin(a))*40)+'px;--fall:'+Math.round(80+Math.random()*60)+'px;--d:'+Math.round(Math.random()*160)+'ms';
     if(sar) c.textContent='﷼'; box.appendChild(c); }
   card.appendChild(box); setTimeout(()=>box.remove(),1800);
@@ -1021,14 +1021,14 @@ function avPlay(){
       if(!el.isConnected) return; el.textContent=p>=1?fin:fmtMoney(Math.round(v*e),cur); if(p<1) requestAnimationFrame(step) };
     requestAnimationFrame(step);
   }));
-  S._avTm=setTimeout(()=>{ S._avDone=true; cards.forEach(c=>{ if(!c.isConnected) c=document.querySelector('.av-card'); if(!c) return; c.classList.add('av-fin'); avCoins(c); }); },last+80);
+  S._avTm=setTimeout(()=>{ S._avDone=true; cards.forEach(c=>{ if(!c.isConnected) c=document.querySelector('.av-card'); if(!c) return; c.classList.add('av-fin'); avCoins(c,c.dataset.good==='1'?16:6); try{ if(navigator.vibrate&&c.dataset.good==='1') navigator.vibrate(18) }catch(e){} }); },last+80);
 }
 function incAvgCard(LL,c){
   const a=incAvgData(LL,c); if(!a.n&&!a.ytd) return '';
   const m=v=>v==null?'–':fmtMoney(Math.round(v),c);
   const wof=w=>tr('av_wof').replace('{d}',new Date(w+'T00:00:00Z').toLocaleDateString(loc(),{day:'numeric',month:'short',timeZone:'UTC'}));
   let ti=0; const tile=(k,v,sub,wide,raw,trophy)=>'<div class="av-t'+(wide?' av-w':'')+'" style="--i:'+(ti++)+'">'+(trophy?'<span class="av-tr" aria-hidden="true">🏆</span>':'')+'<small>'+tr(k)+'</small><b dir="ltr"'+(raw!=null?' data-v="'+Math.round(raw)+'" data-c="'+esc(c)+'"':'')+'>'+esc(v)+'</b>'+(sub?'<em dir="auto">'+esc(sub)+'</em>':'')+'</div>';
-  return '<div class="card av-card'+(S._avDone||(S._avT&&Date.now()-S._avT>3000)?'':' av-play')+'" data-cur="'+esc(c)+'"><h2>'+tr('av_title')+' <span dir="ltr" class="mut">· '+esc(c)+'</span></h2><div class="av-g">'
+  return '<div class="card av-card'+(S._avDone||(S._avT&&Date.now()-S._avT>3000)?'':' av-play')+'" data-cur="'+esc(c)+'" data-good="'+(a.avg!=null&&a.last>=a.avg?'1':'0')+'"><h2>'+tr('av_title')+' <span dir="ltr" class="mut">· '+esc(c)+'</span></h2><div class="av-g">'
     +tile('av_wk',m(a.avg),'',0,a.avg)+tile('av_last',m(a.last),'',0,a.last)
     +tile('av_mo',m(a.mo),'',0,a.mo)+tile('av_yr',m(a.yr),'',0,a.yr)
     +tile('av_best',a.best?m(a.best.v):'–',a.best?wof(a.best.w):'',0,a.best?a.best.v:null,!!a.best)+tile('av_low',a.low?m(a.low.v):'–',a.low?wof(a.low.w):'',0,a.low?a.low.v:null)
