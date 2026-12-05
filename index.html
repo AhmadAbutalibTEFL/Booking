@@ -2376,6 +2376,9 @@ function tabProfile(){
     +'<button class="btn" onclick="saveProfile()">'+tr('save')+'</button></div>'+payCard()+acctCard();
 }
 /* ---- classroom access (admin) ---- */
+Object.assign(T.en,{cls_daily:'Open Daily dashboard',i_clsMeter:'Video minutes used this month by all teachers together. Daily gives 10,000 free. Video stops at the red mark (9,000) so the free minutes are not used up.',i_clsSw:'Turns classroom video on or off for this teacher. It is off by default.',i_clsMin:'How many video minutes this teacher gets each month. A lesson counts both people, so a 50-minute lesson is about 110 minutes. 1,800 is about 16 lessons. Minutes a lesson does not use come back after it ends. Unlimited is for your own account.',i_clsLeft:'Minutes left this month and minutes already used. Trial means the 360 free minutes (about 3 lessons) a teacher gets once when they tap Try.',i_clsAsk:'This teacher asked for more minutes. Pick a new amount in the minutes menu to answer. The badge goes away when you do.',i_clsAlloc:'The total monthly minutes you gave to teachers. It is only a plan. The meter above shows what was really used.',i_clsDaily:'Opens your Daily account. Open Billing and check it shows the free plan. Daily does not stop on its own, so the red mark above is what stops video.'});
+Object.assign(T.ar,{cls_daily:'افتح لوحة Daily',i_clsMeter:'دقائق الفيديو التي استخدمها كل المعلمين معًا هذا الشهر. تمنحك Daily 10,000 دقيقة مجانية. يتوقف الفيديو عند العلامة الحمراء (9,000) حتى لا تنتهي الدقائق المجانية.',i_clsSw:'يشغّل فيديو الفصل أو يوقفه لهذا المعلم. يكون متوقفًا افتراضيًا.',i_clsMin:'عدد دقائق الفيديو التي يحصل عليها هذا المعلم كل شهر. الحصة تحسب الشخصين، فحصة 50 دقيقة تساوي نحو 110 دقيقة. 1,800 تكفي نحو 16 حصة. الدقائق التي لا تُستخدم تعود بعد انتهاء الحصة. «غير محدود» لحسابك أنت فقط.',i_clsLeft:'الدقائق المتبقية هذا الشهر والمستخدمة. التجربة هي 360 دقيقة مجانية (نحو 3 حصص) يحصل عليها المعلم مرة واحدة عند الضغط على «جرّبه».',i_clsAsk:'طلب هذا المعلم دقائق إضافية. اختر مقدارًا جديدًا من قائمة الدقائق للرد. تختفي الشارة بعد ذلك.',i_clsAlloc:'مجموع الدقائق الشهرية التي منحتها للمعلمين. هي خطة فقط. العداد أعلاه يعرض الاستخدام الفعلي.',i_clsDaily:'يفتح حسابك في Daily. افتح صفحة Billing وتأكد أنها تعرض الخطة المجانية. لا تتوقف Daily من تلقاء نفسها، لذلك العلامة الحمراء أعلاه هي التي توقف الفيديو.'});
+function clsNote(u){const o=S.infoOpen||'', on=o.indexOf('cls')===0&&o.endsWith(':'+u);return '<div class="infn'+(on?' on':'')+'" role="note" aria-live="polite">'+(on?tr('i_'+o.split(':')[0]):'')+'</div>'}
 function clsRow(t){
   const b=(S.clsOv||{})[t.id]||{}, on=b.enabled===true, unl=b.unlimited===true, al=b.allowance;
   const opts=[[0,'0'],[600,'600'],[1800,'1,800'],[3600,'3,600'],['u',tr('cls_unl')]];
@@ -2385,27 +2388,29 @@ function clsRow(t){
   if(on) st.push(unl?tr('cls_unl'):Number(b.allowance_left||0).toLocaleString()+' '+tr('cls_left'));
   if(b.trial_granted>0) st.push(b.trial_left>0?tr('cls_trial')+': '+b.trial_left+' '+tr('cls_pm')+' '+tr('cls_left'):tr('cls_trialUsed'));
   if(b.used_month>0) st.push(Number(b.used_month).toLocaleString()+' '+tr('cls_used'));
-  return '<div class="cls-row" style="margin-top:6px"><label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="adminClsSet(\''+t.id+'\',this.checked,\''+cur+'\')"> '+tr('cls_title')+'</label> '+sel
-    +(b.request_more_at?' <span class="badge" style="background:#f59e0b;color:#000">'+tr('cls_more')+' · '+new Date(b.request_more_at).toLocaleDateString(loc())+'</span>':'')
-    +(st.length?'<br><span class="mut">'+st.map(esc).join(' · ')+'</span>':'')+'</div>';
+  return '<div class="cls-row infw" style="margin-top:6px"><label class="ck"><input type="checkbox"'+(on?' checked':'')+' onchange="adminClsSet(\''+t.id+'\',this.checked,\''+cur+'\')"> '+tr('cls_title')+'</label>'+info('clsSw',t.id)+' '+sel+info('clsMin',t.id)
+    +(b.request_more_at?' <span class="badge" style="background:#f59e0b;color:#000">'+tr('cls_more')+' · '+new Date(b.request_more_at).toLocaleDateString(loc())+'</span>'+info('clsAsk',t.id):'')
+    +(st.length?'<br><span class="mut">'+st.map(esc).join(' · ')+'</span>'+info('clsLeft',t.id):'')+clsNote(t.id)+'</div>';
 }
 async function adminClsSet(id,enabled,val){
   const {error}=await sb.rpc('admin_set_classroom',{p_teacher:id,p_enabled:!!enabled,p_allowance:val==='u'?null:parseInt(val,10)});
   if(error){flash(error.message,true);render();return}
   S.adminData=null; flash(tr('saved'),false);
 }
+function clsHead(){return '<div class="infw"><div class="row" style="flex-wrap:nowrap;justify-content:space-between"><h2 style="margin:0">'+tr('cls_meter')+'</h2>'+info('clsMeter','m')+'</div>'+clsNote('m')+'</div>'}
+function clsDailyBtn(){return '<div class="infw" style="margin-top:10px"><div class="row" style="flex-wrap:nowrap;align-items:center"><a class="chip" href="https://dashboard.daily.co" target="_blank" rel="noopener">'+tr('cls_daily')+' ↗</a>'+info('clsDaily','d')+'</div>'+clsNote('d')+'</div>'}
 function clsMeter(){
   const u=S.clsUsage;
-  if(!u) return '<div class="card"><h2>'+tr('cls_meter')+'</h2><p class="mut">'+tr('cls_noKey')+'</p>'+clsAllocLine()+'</div>';
+  if(!u) return '<div class="card">'+clsHead()+'<p class="mut">'+tr('cls_noKey')+'</p>'+clsAllocLine()+clsDailyBtn()+'</div>';
   const pct=Math.min(100,u.minutes/u.pool*100), mark=u.brake/u.pool*100, hot=u.minutes>=u.brake;
-  return '<div class="card"><h2>'+tr('cls_meter')+'</h2><div style="display:flex;justify-content:space-between;font-weight:700"><span>'+Number(u.minutes).toLocaleString()+' '+tr('cls_pm')+'</span><span class="mut">'+Number(u.pool).toLocaleString()+' '+tr('cls_pool')+'</span></div>'
+  return '<div class="card">'+clsHead()+'<div style="display:flex;justify-content:space-between;font-weight:700"><span>'+Number(u.minutes).toLocaleString()+' '+tr('cls_pm')+'</span><span class="mut">'+Number(u.pool).toLocaleString()+' '+tr('cls_pool')+'</span></div>'
    +'<div role="img" aria-label="'+u.minutes+' / '+u.pool+'" style="position:relative;height:16px;border-radius:8px;background:rgba(127,127,127,.25);margin:8px 0;overflow:visible"><div style="height:100%;width:'+pct+'%;border-radius:8px;background:'+(hot?'#dc2626':'#5453EC')+'"></div><div style="position:absolute;top:-4px;bottom:-4px;left:'+mark+'%;width:3px;background:#dc2626"></div></div>'
    +'<div class="mut" style="position:relative;height:16px"><span style="position:absolute;left:'+mark+'%;transform:translateX(-50%);font-size:12px;white-space:nowrap">'+tr('cls_brake')+' '+Number(u.brake).toLocaleString()+'</span></div>'
-   +'<p class="mut">'+tr('cls_brakeOn')+(u.paid_allowed?' (paid allowed)':'')+'</p>'+(u.ok?'':'<p class="err">!</p>')+clsAllocLine()+'</div>';
+   +'<p class="mut">'+tr('cls_brakeOn')+(u.paid_allowed?' (paid allowed)':'')+'</p>'+(u.ok?'':'<p class="err">!</p>')+clsAllocLine()+clsDailyBtn()+'</div>';
 }
 function clsAllocLine(){
   const o=S.clsOv||{}; let sum=0; Object.values(o).forEach(b=>{if(b.enabled&&!b.unlimited) sum+=Number(b.allowance||0)+Number(b.trial_left||0)});
-  return '<p class="mut" style="margin-top:8px"><b>'+tr('cls_alloc')+':</b> '+sum.toLocaleString()+' '+tr('cls_pm')+' · '+tr('cls_allocNote')+'</p>';
+  return '<div class="infw" style="margin-top:8px"><div class="row" style="flex-wrap:nowrap;justify-content:space-between;align-items:flex-start"><p class="mut" style="margin:0"><b>'+tr('cls_alloc')+':</b> '+sum.toLocaleString()+' '+tr('cls_pm')+' · '+tr('cls_allocNote')+'</p>'+info('clsAlloc','a')+'</div>'+clsNote('a')+'</div>';
 }
 function adminDashboard(){
   if(!S.adminData&&!S.adminLoading&&S.me&&S.me.role==='admin'){setTimeout(loadAdminOverview,0);return '<div class="card mut">…</div>';}
