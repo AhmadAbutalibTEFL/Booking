@@ -383,7 +383,7 @@ Deno.serve(async (req)=>{
     if (bookingError || !booking) {
       throw new Error(`Booking: ${bookingError?.message ?? "Not found"}`);
     }
-    const { data: teacherRow, error: teacherError } = await supabase.from("teachers").select("id, display_name, timezone, meeting_url").eq("id", booking.teacher_id).single();
+    const { data: teacherRow, error: teacherError } = await supabase.from("teachers").select("id, display_name, timezone, meeting_url, classroom_enabled").eq("id", booking.teacher_id).single();
     if (teacherError || !teacherRow) {
       throw new Error(`Teacher: ${teacherError?.message ?? "Not found"}`);
     }
@@ -446,7 +446,8 @@ Deno.serve(async (req)=>{
           otherName: r.otherName,
           f: formatSession(booking.starts_at, booking.ends_at, r.tz, r.lang),
           meetingUrl,
-          classroomUrl: classroomLink(booking.id, r.role),
+          // only for teachers the admin switched on (teachers.classroom_enabled); otherwise no classroom button
+          classroomUrl: teacherRow.classroom_enabled === true ? classroomLink(booking.id, r.role) : "",
           ref,
           notes: r.notes,
           ctaUrl: SITE_URL
