@@ -849,6 +849,19 @@ Object.assign(T.en,{bw_you:'Booked by you',bw_stu:'Booked by student',bw_lbl:'Bo
 Object.assign(T.ar,{bw_you:'حجزتَه أنت',bw_stu:'حجزه الطالب',bw_lbl:'الحجز',sg_t:'حساب محتمل (مجرد اقتراح، لا يتم ربط شيء)',sg_b:'حجز حصصًا باسم «{n}». نفس الاسم الأول فقط. أنت من يقرر إن كان نفس الطالب.',sg_use:'استخدم هذا البريد',sg_no:'ليس هو'});
 Object.assign(T.en,{st_hi:'Hi {n}',st_nextL:'Your next lesson',st_today:'Today',st_tmrw:'Tomorrow',st_join:'Join lesson',st_cu:'Coming up',st_book:'＋ Book another lesson',st_past:'Past lessons ({n})',st_lessons:'Lessons',st_rew:'Rewards',st_none:'No upcoming lessons yet.'});
 Object.assign(T.ar,{st_hi:'مرحبًا {n}',st_nextL:'حصتك القادمة',st_today:'اليوم',st_tmrw:'غدًا',st_join:'انضم للحصة',st_cu:'القادمة',st_book:'＋ احجز حصة أخرى',st_past:'الحصص السابقة ({n})',st_lessons:'الحصص',st_rew:'المكافآت',st_none:'لا توجد حصص قادمة بعد.'});
+Object.assign(T.en,{cls_open:'Open classroom',cls_copy:'Copy student link',cls_copied:'Classroom link copied'});
+Object.assign(T.ar,{cls_open:'افتح الفصل',cls_copy:'انسخ رابط الطالب',cls_copied:'تم نسخ رابط الفصل'});
+/* Each booking has one stable online-classroom link. The room code is the booking id without dashes. */
+const CLASSROOM_BASE='https://ahmadabutalibtefl.github.io/AhmadsEnglishPlatform/classroom/';
+function clsLink(b,role){return b&&b.id?CLASSROOM_BASE+'?room='+String(b.id).replace(/-/g,'')+'&role='+role:''}
+/* Classroom links show only where the admin switched the teacher on (teachers.classroom_enabled, same flag the email uses). */
+function clsOn(b){
+  if(!b) return false;
+  if(b.teachers&&typeof b.teachers.classroom_enabled==='boolean') return b.teachers.classroom_enabled;
+  if(S.me&&S.me.teacher&&(!b.teacher_id||b.teacher_id===S.me.teacher.id)){clsLoadMine(); return !!(S.cls&&S.cls.enabled);}
+  return false;
+}
+function clsCopy(id){const b=allBk().find(x=>x.id===id);if(!b)return;const u=clsLink(b,'student');const ok=()=>showToast(tr('cls_copied'));try{navigator.clipboard.writeText(u).then(ok,ok)}catch(e){ok()}}
 Object.assign(T.en,{i_label:'More info',inc_empty:'Set a price per lesson to see your income.',inc_s1:'Set a price for each student below (or one default price in Settings)',inc_s2:'Mark lessons as Attended',inc_s3:'Tap Mark paid when you get paid',inc_setp:'Set price',
 i_inc:'Earned: attended lessons × price. Received: what you marked paid. To collect: attended, not paid yet. Only you see this.',
 i_mode:'After the lesson: each time you mark Attended you earn the price, then tap Mark paid in Income. Before: the student prepays lessons, and each attended lesson uses one.',
@@ -1328,7 +1341,7 @@ async function loadMine(){
   if(!S.user){S.mine=[];S.minePast=[];return}
   try{await sb.rpc('maintain_my_recurring_bookings')}catch(e){console.warn('Recurring schedule refresh failed',e)}
   const r = await sb.from('bookings')
-    .select('id,student_name,contact_phone,notes,starts_at,teacher_id,session_type_id,series_id,session_types(duration_min,name,name_ar),teachers(display_name,slug)')
+    .select('id,student_name,contact_phone,notes,starts_at,teacher_id,session_type_id,series_id,session_types(duration_min,name,name_ar),teachers(display_name,slug,classroom_enabled)')
     .eq('booker_id',S.user.id).eq('status','confirmed').gte('starts_at',new Date().toISOString()).order('starts_at');
   S.mine = r.data || [];
   loadCreditFlags();
@@ -1339,7 +1352,7 @@ async function loadMine(){
   // history: past lessons and cancelled lessons, own rows only (RLS must scope by booker_id)
   try{
     const h = await sb.from('bookings')
-      .select('id,starts_at,status,series_id,attendance,session_types(duration_min,name,name_ar),teachers(display_name,slug)')
+      .select('id,starts_at,status,series_id,attendance,session_types(duration_min,name,name_ar),teachers(display_name,slug,classroom_enabled)')
       .eq('booker_id',S.user.id).or('starts_at.lt.'+new Date().toISOString()+',status.neq.confirmed')
       .order('starts_at',{ascending:false}).limit(30);
     S.minePastErr = !!h.error; S.minePast = h.data || [];
@@ -1882,7 +1895,8 @@ function minesCard(){
     return '<div class="bk"><div><b>'+esc(b.teachers?.display_name||'')+'</b>'+((S.crFlags||[]).includes(b.id)?sdPill('soft',tr('cr_stuSoft')):sdPill('ok',tr('sd_confirmed')))+(b.series_id?'<span class="badge">'+tr('weeklyBadge')+'</span>':'')+(i===0?'<span class="badge">'+tr('sd_next')+'</span>':'')
       +'<br><span class="mut">'+sdDate(ms)+'<br>'+sdRange(ms,d)+(d?' · '+d+' '+tr('min'):'')+'</span>'
       +'<br><span class="mut">'+esc(b.student_name)+'</span>'
-      +(link?'<br><a href="'+esc(link)+'" target="_blank" rel="noopener">'+tr('link')+'</a>':'')+'</div>'
+      +(link?'<br><a href="'+esc(link)+'" target="_blank" rel="noopener">'+tr('link')+'</a>':'')
+      +(clsOn(b)?'<br><a href="'+esc(clsLink(b,'student'))+'" target="_blank" rel="noopener">'+tr('cls_open')+'</a>':'')+'</div>'
       +'<div class="row"><button class="chip" onclick="openEdit(\''+b.id+'\',false)">'+tr('m_edit')+'</button><button class="chip" onclick="promptResched(\''+b.id+'\',false)">'+tr('resched')+'</button><button class="chip danger" onclick="promptCancel(\''+b.id+'\')">'+tr('cancel')+'</button></div></div>';
   }).join('')+'</div>';
 }
@@ -2454,6 +2468,7 @@ function stuNext(b){
   const st=b.session_types||{}, d=st.duration_min||0, ms=Date.parse(b.starts_at), link=su(b.ct&&b.ct.meeting_url), soft=(S.crFlags||[]).includes(b.id);
   return '<div class="nx"><small>'+tr('st_nextL')+'</small><div class="big">'+esc(stuWhen(ms))+'</div><p>'+esc(sdDate(ms))+(d?' · '+d+' '+tr('min'):'')+' · '+esc(b.teachers?.display_name||'')+(soft?' · '+esc(tr('cr_stuSoft')):'')+'</p>'
    +(link?'<a class="go" href="'+esc(link)+'" target="_blank" rel="noopener">'+tr('st_join')+'</a>':'')
+   +(clsOn(b)?'<a class="go" href="'+esc(clsLink(b,'student'))+'" target="_blank" rel="noopener">'+tr('cls_open')+'</a>':'')
    +'<div class="two"><button type="button" onclick="promptResched(\''+b.id+'\',false)">'+tr('resched')+'</button><button type="button" onclick="promptCancel(\''+b.id+'\')">'+tr('cancel')+'</button></div>'
    +'<button type="button" class="nx-l" onclick="openEdit(\''+b.id+'\',false)">'+tr('m_edit')+'</button></div>';
 }
@@ -2576,7 +2591,8 @@ function renderModal(){
   } else if(m.type==='sdlesson'){
     const st=b.session_types||{}, d=st.duration_min||0, ms=Date.parse(b.starts_at), link=su(b.ct&&b.ct.meeting_url), mine=S.mine.some(x=>x.id===b.id), id=b.id;
     h=wrap(b.teachers&&b.teachers.display_name||tr('mine'),'<p class="mut" style="margin:0">'+fFt(ms)+'</p><p class="mut" style="margin:4px 0 0">'+sdRange(ms,d)+(d?' · '+d+' '+tr('min'):'')+(b.series_id?' · '+tr('weeklyBadge'):'')+'</p>'
-      +(link?'<p style="margin:8px 0 0"><a href="'+esc(link)+'" target="_blank" rel="noopener">'+tr('link')+'</a></p>':'')+'<div class="stack">'
+      +(link?'<p style="margin:8px 0 0"><a href="'+esc(link)+'" target="_blank" rel="noopener">'+tr('link')+'</a></p>':'')
+      +(clsOn(b)?'<p style="margin:8px 0 0"><a href="'+esc(clsLink(b,'student'))+'" target="_blank" rel="noopener">'+tr('cls_open')+'</a></p>':'')+'<div class="stack">'
       +(mine?bt('btn',"promptResched('"+id+"',false)",tr('resched'))+bt('btn g',"openEdit('"+id+"',false)",tr('m_edit'))+bt('btn g',"promptCancel('"+id+"')",tr('cancel')):'')+bt('chip','closeModal()',tr('back'))+'</div>');
   } else if(m.type==='ttmove'){
     h=wrap(tr('ttm_title'),'<p class="mut" style="margin:0"><b>'+esc(b.student_name)+'</b></p><p class="mut" style="margin:6px 0 0">'+tr('ttm_from')+': '+fFt(Date.parse(b.starts_at))+'</p><p class="mut" style="margin:4px 0 0">'+tr('ttm_to')+': '+fFt(Date.parse(m.to))+'</p><p class="mut" style="margin:8px 0 0;font-size:13px">'+tr('ttm_sub')+'</p><div class="stack">'
@@ -2601,6 +2617,7 @@ function renderModal(){
       +'<div class="mk-c">'+(ph?'<a target="_blank" rel="noopener" dir="ltr" href="https://wa.me/'+ph+'">'+esc(phoneWithFlag(b.contact_phone))+'</a>':'')+'</div>'
       +(b.notes?'<p class="mut" style="margin:4px 0 0;font-size:13px">'+esc(b.notes)+'</p>':'')
       +leRow(b)+crPopLine(b)
+      +(clsOn(b)?'<div class="mk-c"><a target="_blank" rel="noopener" href="'+esc(clsLink(b,'teacher'))+'">'+tr('cls_open')+'</a> · <a href="#" onclick="clsCopy(\''+b.id+'\');return false">'+tr('cls_copy')+'</a></div>':'')
       +'<div class="mk-sec">'+bt('',"icsFor('"+b.id+"')",ic('calplus')+' '+tr('m_ics'))+bt('','closeModal()',tr('back'))+'</div>');
   } else if(m.type==='edit'){
     const v=m.vals||{n:b.student_name||'',p:b.contact_phone||'',t:b.notes||''};
