@@ -1365,7 +1365,7 @@ async function loadMe(){
     sb.rpc('get_my_teacher')]);
   if(p.data&&p.data.deleted_at){try{await sb.rpc('restore_my_profile')}catch(e){}}
   S.me = {role:(p.data&&p.data.role)||'student', teacher:(t.data&&t.data[0])||null};
-  if(S.me.teacher){ await loadDash(); loadLeaderboard(true); loadCredits(true); }
+  if(S.me.teacher){ clsLoadMine(); await loadDash(); loadLeaderboard(true); loadCredits(true); }
 }
 async function loadDash(){
   // Load fresh data first, then swap it in atomically: the visible grid is never
@@ -2023,7 +2023,11 @@ function viewHome(){
 function clsLoadMine(){
   if(S.cls!==undefined||S.clsLoading||!S.me||!S.me.teacher) return;
   S.clsLoading=true;
-  sb.rpc('my_classroom').then(r=>{S.clsLoading=false;S.cls=r.error?null:r.data;render()},()=>{S.clsLoading=false;S.cls=null});
+  const done=r=>{S.clsLoading=false;S.cls=(r&&!r.error&&r.data)?r.data:null;
+    if(S.cls===null) setTimeout(()=>{if(S.cls===null){S.cls=undefined;render()}},15000); // a failed load is retried, never kept
+    if(S.modal&&!S.modal.busy&&['bookingMenu','sdlesson','cancel'].includes(S.modal.type)) S.modal={...S.modal}; // an open popup was built before this arrived: rebuild it
+    render()};
+  sb.rpc('my_classroom').then(done,()=>done(null));
 }
 function clsPromo(){
   if(!S.me||!S.me.teacher) return '';
