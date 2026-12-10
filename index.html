@@ -264,6 +264,92 @@ html,body{max-width:100%;overflow-x:hidden}
 @media(prefers-reduced-motion:reduce){.wn{animation:none}}
 .ni-wrap{border-bottom:1px solid var(--line)}.ni-wrap .ni{border-bottom:0}.pay-ask{padding:0 12px 12px 30px;font-size:14px}[dir=rtl] .pay-ask{padding:0 30px 12px 12px}.nx{background:linear-gradient(135deg,#5b5bf0,#2fc4b2);color:#fff;border-radius:20px;padding:18px;margin-bottom:14px}.nx small{opacity:.9;font-weight:600}.nx .big{font-size:26px;font-weight:800;margin:4px 0}.nx p{margin:0 0 14px;opacity:.95}.nx .go{display:block;text-align:center;text-decoration:none;width:100%;background:#fff;color:#3b3bd0;border-radius:14px;line-height:50px;font-weight:800;font-size:17px}.nx .two{display:flex;gap:8px;margin-top:10px}.nx .two button{flex:1;background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:12px;min-height:44px;font-weight:600;font-size:15px}.nx .nx-l{background:none;border:0;color:#fff;text-decoration:underline;margin-top:6px;min-height:40px;font-size:14px;width:100%}.cu{display:flex;justify-content:space-between;align-items:center;padding:12px 0;gap:10px}.cu b{display:block}.cu .dots{background:none;border:1px solid var(--line);border-radius:12px;width:44px;height:44px;font-size:20px;color:var(--ink);flex:none}.cu-m{padding:0 0 10px;gap:8px;flex-wrap:wrap}.wide-btn{display:block;width:100%;min-height:50px;border-radius:14px;border:1.5px dashed var(--pri);background:transparent;color:var(--pri);font-weight:700;font-size:16px;margin:14px 0}.pl{display:flex;justify-content:space-between;align-items:center;width:100%;padding:14px 16px;background:var(--card);border:0;border-radius:14px;color:var(--ink);font-weight:600;font-size:16px;min-height:50px;margin-bottom:12px}@media (prefers-reduced-motion:no-preference){.nx{animation:nxin .35s ease-out}@keyframes nxin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 .pay-terms{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}.pay-sv{font-size:13px;font-weight:600;color:#1a8a5a;opacity:0;transition:opacity .2s}.pay-sv.on{opacity:1}.ap-btn{margin-top:8px;width:100%;min-height:44px}.ap-btn[hidden]{display:none}.ap-rows>div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}.ap-toast{position:fixed;z-index:9999;left:12px;right:12px;bottom:84px;background:#1d2340;color:#fff;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px}.ap-toast button{background:none;border:0;color:#9fb0ff;font-weight:700;font-size:15px;min-height:40px;padding:0 8px}@media (prefers-reduced-motion:reduce){.pay-sv{transition:none}}.pay-terms input{flex:1;min-width:92px;max-width:130px}.pay-terms select{width:auto}.pay-two{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.pay-two .chip{flex:1;min-height:44px}
+/* Teacher Week only: one time gutter and seven equal-width day columns. */
+.teacher-week .tt2-wrap{overflow:visible;max-height:none}
+.teacher-week .tt2{min-width:0;grid-template-columns:clamp(32px,8%,54px) repeat(7,minmax(0,1fr));border-radius:inherit}
+.teacher-week .tt2-h{min-width:0;padding-inline:1px}
+.teacher-week .tt2-h .dw{display:block;overflow:hidden;text-overflow:ellipsis}
+.teacher-week .tt2-head-start{border-start-start-radius:11px}
+.teacher-week .tt2-head-end{border-start-end-radius:11px}
+.teacher-week .tt2-times,.teacher-week .tt2-col{position:relative;height:var(--tt-height);min-width:0;overflow:hidden}
+.teacher-week .tt2-col:last-child{border-end-end-radius:11px}
+.teacher-week .tt2-times{border-end-start-radius:11px}
+.teacher-week .tt2-times span{transform:none;font-size:clamp(8px,2.2vw,11px);line-height:1.1}
+.teacher-week .tt2 .tt2-c{min-height:0}
+.teacher-week .tt2 .tt2-b{min-height:22px}
+.teacher-week .tt2 .tt2-c span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.teacher-week .tt-week-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-block:6px}
+.teacher-week .tt-week-search{flex:1 1 150px;min-width:0}
+.teacher-week .tt-week-search input{margin:0}
+.teacher-week .tt-week-search .mut{font-size:12px}
+.teacher-week .tt-fit-toggle,.teacher-week .tt-rotate{display:none}
+@media screen and (orientation:portrait) and (max-width:820px){.teacher-week .tt-rotate{display:block}}
+@media screen and (max-width:640px){
+  .teacher-week{padding-inline:10px}
+  .teacher-week .tt2-h .dn{font-size:14px}
+  .teacher-week .tt2-h .dw{font-size:clamp(8px,2.4vw,11px)}
+  .teacher-week .tt2 .tt2-c,.teacher-week .tt2 .tt2-b{inset-inline:1px;padding-inline:2px;font-size:9px}
+  .teacher-week .tt2 .tt2-b small{font-size:8px}
+}
+@media screen and (orientation:landscape) and (max-height:600px) and (max-width:1024px){
+  .teacher-week{padding:8px 12px}
+  body:has(.teacher-week) .hero.slim{padding:4px 14px 35px}
+  body:has(.teacher-week) .hero.slim .bar{margin-bottom:2px;min-height:38px}
+  body:has(.teacher-week) .hero.slim h1{font-size:16px}
+  body:has(.teacher-week) .hero.slim p{display:none}
+  body:has(.teacher-week) .btm{padding-block:2px max(2px,env(safe-area-inset-bottom))}
+  body:has(.teacher-week) .btm button{min-height:40px;flex-direction:row;gap:5px}
+  .teacher-week .calhead{margin-bottom:4px}
+  .teacher-week .calhead h2{margin:0;font-size:15px}
+  .teacher-week .calhead .row{flex:0 1 auto!important}
+  .teacher-week .calnav .chip,.teacher-week .calhead .btn,.teacher-week .tt-fit-toggle{min-height:36px;padding:4px 9px;font-size:12px}
+  .teacher-week .tt-week-tools{margin-block:4px}
+  .teacher-week .tt-week-tools .calwk{flex:0 1 auto;margin:0;gap:5px 8px}
+  .teacher-week .calwk b{flex:0 0 auto;font-size:12px}
+  .teacher-week .calwk .row{gap:4px}
+  .teacher-week .tt-week-search{position:relative}
+  .teacher-week #ttCount{position:absolute;inset-inline-end:5px;top:calc(100% + 2px);z-index:6;background:var(--card);border-radius:6px;padding-inline:3px;pointer-events:none}
+  .teacher-week .datejump,.teacher-week .ttsearch{height:36px;padding:4px 7px;margin:0}
+  .teacher-week .datejump{max-width:130px;font-size:13px}
+  .teacher-week .tt-fit-toggle{display:inline-flex;align-items:center}
+  .teacher-week .tt2-wrap{margin-top:6px}
+  .teacher-week .tt2-h{padding-block:3px}
+  .teacher-week .tt2-h .dn{font-size:13px}
+  .teacher-week .tt2-h .dw{font-size:10px}
+  /* Compress the time axis only. The grid still uses its full width. */
+  .teacher-week:not(.tt-expanded) .tt2{--tt-height:min(var(--tt-natural),var(--tt-fit-height,calc(100svh - 245px)))}
+  .teacher-week:not(.tt-expanded) .tt2 .tt2-c,.teacher-week:not(.tt-expanded) .tt2 .tt2-b{padding-block:0;font-size:9px;line-height:1}
+  .teacher-week:not(.tt-expanded) .tt2 .tt2-b{min-height:2px;display:flex;align-items:center;gap:3px}
+  .teacher-week:not(.tt-expanded) .tt2 .tt2-b small{font-size:8px}
+  .teacher-week:not(.tt-expanded) .tt2-times span:not(.tt-hour),.teacher-week:not(.tt-expanded) :is(.tt-dense,.tt-room-tight) .tt2-times span:not(.tt-two-hour):not(:first-child){display:none}
+  .teacher-week:not(.tt-expanded) :is(.tt-dense,.tt-room-tight) :is(.tt2-c span,.tt2-b b,.tt2-b small){visibility:hidden}
+}
+@media screen and (orientation:landscape) and (max-height:600px) and (max-width:1024px){
+  /* Wide phones in landscape can exceed the app's usual 820px mobile breakpoint. */
+  body:has(.teacher-week) .shell{display:block}
+  body:has(.teacher-week) .hero.slim .hs,body:has(.teacher-week) .hero.slim #who{display:none}
+  body:has(.teacher-week) .btm{display:flex}
+  body:has(.teacher-week) .btm-sp{display:block;height:48px}
+}
+@media screen and (orientation:landscape) and (max-height:350px) and (max-width:1024px){
+  body:has(.teacher-week) .hero.slim{padding-block:2px 35px}
+  body:has(.teacher-week) .hero.slim h1:not(:focus){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+  .teacher-week .calhead .row{gap:4px}
+  .teacher-week .tt-week-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+  .teacher-week .tt-week-tools .calwk{grid-column:1;grid-row:1;min-width:0}
+  .teacher-week .tt-week-search{grid-column:1;grid-row:2}
+  .teacher-week .tt-fit-toggle{grid-column:2;grid-row:2}
+  .teacher-week .calnav .chip,.teacher-week .calhead .btn,.teacher-week .tt-fit-toggle,.teacher-week .ttsearch,.teacher-week .datejump{min-height:32px;height:32px}
+}
+@media screen and (orientation:landscape) and (max-height:600px) and (min-width:821px) and (max-width:1024px){
+  body:has(.teacher-week) .side:not(.open){display:none}
+  body:has(.teacher-week) .sidebk.show{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1400}
+  body:has(.teacher-week) .side.open{position:fixed;top:auto;bottom:0;inset-inline:0;width:auto;max-height:82svh;z-index:1500;overflow:auto;border-radius:20px 20px 0 0}
+  body:has(.teacher-week) .side-hd,body:has(.teacher-week) .side-ft{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+  body:has(.teacher-week) .side-tg{display:none}
+}
+.teacher-week .tt2{--tt-height:var(--tt-natural)}
+
 @media print{.btm,.btm-sp,.bar,.side,.seg,.chip,.btn,.calnav,.ttsearch,.site-footer,#panelRoot,.tt2-legend{display:none!important}.tt2-wrap{max-height:none;overflow:visible}}
 
 /* compact student rows: Material 3 two-line list item (72dp, 48dp targets) + Apple HIG 44pt minimum target; inset grouped list */
@@ -373,6 +459,7 @@ const T = {
   pwa_btn:'Install app',pwa_ios:'To install on iPhone or iPad: tap the Share button, then “Add to Home Screen”.',pwa_ok:'Got it',pwa_update:'A new version is available.',pwa_reload:'Reload',
   nav_sched:'My schedule',sc_hint:'Tap a lesson to see details, change it or cancel it. Times are shown in your timezone ({z}).',sc_up:'Upcoming',sc_past:'Past',sc_empty:'No lessons this week.',sc_week:'Week',
   nav_rank:'Leaderboard',lb_title:'Teacher leaderboard',lb_month:'This month',lb_all:'All time',lb_you:'You',lb_rank:'Your rank',lb_of:'of {n} ranked teachers',lb_score:'pts',lb_lessons:'lessons',lb_rules:'10 points for each attended lesson (up to 8 lessons per day count). Only visible to teachers. Frames for your avatar: #1 gold, top 3 silver, top 10 bronze, based on this month.',lb_show:'Show me on the leaderboard',lb_hidden:'You are hidden from the leaderboard, so others cannot see you and no rank frame is applied.',lb_none:'No ranked teachers yet. Points start after lessons are marked as attended.',lb_unranked:'You have no points yet this period.',lb_setup:'The leaderboard is not set up on the server yet. Run the leaderboard migration in Supabase, then reload.',
+  ttExpand:'Expand rows',ttFit:'Fit rows',ttRotate:'Rotate your phone for a wider timetable. Pinch to zoom.',
   ttm_hint:'Tip: drag a lesson onto a free green slot to move it. On a phone, tap a lesson, then Reschedule.',ttm_title:'Move this lesson?',ttm_from:'From',ttm_to:'To',ttm_sub:'Availability and booking rules are re-checked before anything is saved.',ttm_btn:'Move lesson',
   nav_close:'Close menu',
   sd_tz:'Times are shown in your timezone ({z}).',sd_rules:'You can change or cancel a lesson here. If it is too late to change it online, you will be asked to message your teacher.',sd_next:'Next lesson',sd_past:'Past & cancelled lessons',sd_pastEmpty:'No past lessons yet.',sd_pastErr:'Couldn’t load your lesson history right now. Please try again later.',sd_more:'Show more',sd_less:'Show less',sd_confirmed:'Confirmed',sd_completed:'Completed',sd_cancelled:'Cancelled',
@@ -436,6 +523,7 @@ const T = {
   pwa_btn:'تثبيت التطبيق',pwa_ios:'للتثبيت على آيفون أو آيباد: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».',pwa_ok:'حسنًا',pwa_update:'يتوفر إصدار جديد.',pwa_reload:'إعادة التحميل',
   nav_sched:'جدولي',sc_hint:'اضغط على حصة لعرض التفاصيل أو تغييرها أو إلغائها. تُعرض الأوقات حسب منطقتك الزمنية ({z}).',sc_up:'قادمة',sc_past:'سابقة',sc_empty:'لا توجد حصص هذا الأسبوع.',sc_week:'الأسبوع',
   nav_rank:'لوحة الصدارة',lb_title:'لوحة صدارة المعلمين',lb_month:'هذا الشهر',lb_all:'كل الوقت',lb_you:'أنت',lb_rank:'ترتيبك',lb_of:'من {n} معلمًا مصنفًا',lb_score:'نقطة',lb_lessons:'حصص',lb_rules:'10 نقاط لكل حصة حضرها الطالب (يُحتسب حتى 8 حصص يوميًا). تظهر للمعلمين فقط. إطارات صورتك: المركز الأول ذهبي، أول 3 فضي، أول 10 برونزي، حسب هذا الشهر.',lb_show:'أظهرني في لوحة الصدارة',lb_hidden:'أنت مخفي من لوحة الصدارة، فلا يراك الآخرون ولا يُطبَّق إطار الترتيب.',lb_none:'لا يوجد معلمون مصنفون بعد. تبدأ النقاط بعد تسجيل حضور الحصص.',lb_unranked:'ليس لديك نقاط في هذه الفترة بعد.',lb_setup:'لوحة الصدارة غير مفعّلة على الخادم بعد. شغّل ملف الترحيل في Supabase ثم أعد تحميل الصفحة.',
+  ttExpand:'تكبير الصفوف',ttFit:'ملاءمة الصفوف',ttRotate:'أدر هاتفك لعرض الجدول بشكل أوسع. باعد بين إصبعين للتكبير.',
   ttm_hint:'نصيحة: اسحب الحصة إلى فترة خضراء فارغة لنقلها. على الجوال: اضغط الحصة ثم «إعادة الجدولة».',ttm_title:'نقل هذه الحصة؟',ttm_from:'من',ttm_to:'إلى',ttm_sub:'سيُعاد التحقق من التوفر وقواعد الحجز قبل الحفظ.',ttm_btn:'نقل الحصة',
   nav_close:'إغلاق القائمة',
   sd_tz:'تُعرض الأوقات حسب منطقتك الزمنية ({z}).',sd_rules:'يمكنك تغيير الحصة أو إلغاءها من هنا. إذا فات وقت التعديل عبر الموقع، فسيُطلب منك مراسلة المعلم.',sd_next:'الحصة القادمة',sd_past:'الحصص السابقة والملغاة',sd_pastEmpty:'لا توجد حصص سابقة بعد.',sd_pastErr:'تعذّر تحميل سجل حصصك حاليًا. يرجى المحاولة لاحقًا.',sd_more:'عرض المزيد',sd_less:'عرض أقل',sd_confirmed:'مؤكدة',sd_completed:'مكتملة',sd_cancelled:'ملغاة',
@@ -477,7 +565,7 @@ try { lang = localStorage.getItem('lang') || ((navigator.language||'').startsWit
 const S = {
   ready:false,user:null,me:null,slug:null,t:null,bad:false,types:[],ty:null,rules:[],exc:[],busy:[],slots:{},day:null,slot:null,done:null,err:'',msg:'',
   mine:[],minePast:[],minePastErr:false,pastAll:false,rs:null,rsScope:'single',rsFrom:null,rsAsTeacher:false,loaded:null,loading:false,booking:false,reg:false,
-  tab:'link',calMode:'week',calendarOffset:0,dayOffset:0,modal:null,
+  tab:'link',calMode:'week',calendarOffset:0,dayOffset:0,ttExpanded:false,modal:null,
   invites:[],wk:{},dTypes:[],dExc:[],dRules:[],dBk:[],teacherBooking:false,adminData:null,adminLoading:false,slotOverrides:{},notifs:[],unread:0,bellOpen:false,navOpen:false,notifLoaded:false,notifErr:false,nFilter:'all',ttOv:[],ttQ:'',rw:null,rwErr:false,rwLoading:false,rwShown:null,tstats:null,past:[],pastKey:null,slotState:{},ttPast:[],ttCancelled:[],ttKey:null,ttLoading:null,ttType:null,ttErr:false,_dashSeq:0,_bookSeq:0,_ttDays:null,_ttTz:null
 };
 const $ = s => document.querySelector(s), tr = k => T[lang][k] || k;
@@ -2137,7 +2225,7 @@ async function loadTimetable(days,tz,force){
   if(S.ttLoading!==key) return;
   S.ttLoading=null; S.ttKey=key; if(!ov.error) S.ttOv=ov.data||[]; if(!cx.error) S.ttCancelled=cx.data||[]; if(!pa.error) S.ttPast=pa.data||[]; render();
 }
-function renderWeekTimetable(days,tz,dayKey,minBookAt){
+function renderWeekTimetable(days,tz,dayKey){
   if(!S.dTypes.some(x=>x.is_active)) return '<div class="calempty">'+tr('m_noType')+'</div>';
   if(S.ttKey!==days[0].key){loadTimetable(days,tz); return '<div class="calempty" role="status">'+tr('m_loading')+'</div>';}
   const H=34, CELL=30*6e4, now=Date.now(), todayKey=dayKey(new Date());
@@ -2147,38 +2235,44 @@ function renderWeekTimetable(days,tz,dayKey,minBookAt){
   const bks=allBk().map(b=>({b,a:Date.parse(b.starts_at),e:Date.parse(b.ends_at),u:Date.parse(b.blocked_until||b.ends_at)}));
   const cxs=(S.ttCancelled||[]).map(b=>({b,a:Date.parse(b.starts_at),e:Date.parse(b.ends_at)}));
   const ov=(S.ttOv||[]).map(o=>({t:Date.parse(o.slot_start),k:o.action}));
-  const mins=[...wins.flat().flat(),...bks.filter(x=>days.some(d=>d.key===tzKey(x.a,tz))).flatMap(x=>[tzMin(x.a,tz),tzMin(x.e,tz)])];
+  const mins=[...wins.flat().flat(),...bks.filter(x=>days.some(d=>d.key===tzKey(x.a,tz))).flatMap(x=>[tzMin(x.a,tz),tzKey(x.e,tz)===tzKey(x.a,tz)?tzMin(x.e,tz):1440])];
   let from=480,to=1200; if(mins.length){from=Math.floor(Math.min(...mins)/60)*60; to=Math.min(1440,Math.max(from+60,Math.ceil(Math.max(...mins)/60)*60));}
-  const px=m=>(m-from)/30*H, hgt=(a,b)=>Math.max(22,(b-a)/30*H-2);
+  const total=to-from, pct=m=>m/total*100, top=m=>pct(m-from);
+  const height=m=>'max(1px,calc('+pct(m)+'% - 2px))';
   const wd=d=>d.date.toLocaleDateString(loc(),{timeZone:tz,weekday:'short'}), dn=d=>d.date.toLocaleDateString(loc(),{timeZone:tz,day:'numeric'});
-  let h='<p class="mut tt-hint">'+tr('ttm_hint')+'</p><div class="tt2-wrap"><div class="tt2" style="grid-template-columns:54px repeat(7,minmax(98px,1fr))"><div class="tt2-h tt2-t"></div>';
-  days.forEach(d=>h+='<div class="tt2-h'+(d.key===todayKey?' today':'')+'"><span class="dn">'+dn(d)+'</span><span class="dw">'+wd(d)+'</span></div>');
-  h+='<div class="tt2-times" style="height:'+px(to)+'px">';
-  for(let m=from;m<to;m+=30) h+='<span style="top:'+px(m)+'px">'+String(Math.floor(m/60)).padStart(2,'0')+':'+(m%60?'30':'00')+'</span>';
+  let h='<div class="tt2-wrap"><div class="tt2'+(total>=720?' tt-dense':'')+'" style="--tt-natural:'+(total/30*H)+'px"><div class="tt2-h tt2-t tt2-head-start"></div>';
+  days.forEach((d,i)=>h+='<div class="tt2-h'+(d.key===todayKey?' today':'')+(i===6?' tt2-head-end':'')+'"><span class="dn">'+dn(d)+'</span><span class="dw">'+wd(d)+'</span></div>');
+  h+='<div class="tt2-times">';
+  for(let m=from;m<to;m+=30) h+='<span'+((m-from)%120===0?' class="tt-hour tt-two-hour"':m%60===0?' class="tt-hour"':'')+' style="top:'+top(m)+'%">'+String(Math.floor(m/60)).padStart(2,'0')+':'+(m%60?'30':'00')+'</span>';
   h+='</div>';
   days.forEach((d,i)=>{
-    h+='<div class="tt2-col" style="height:'+px(to)+'px">';
+    h+='<div class="tt2-col">';
     wins[i].forEach(w=>{for(let m=w[0];m+30<=w[1];m+=30){
       const cs=toUtc(d.key,String(Math.floor(m/60)).padStart(2,'0')+':'+(m%60?'30':'00'),tz), ce=cs+CELL;
       if(bks.some(x=>x.a<ce&&x.u>cs)) continue;
       const st=ov.some(o=>o.k==='closed'&&o.t>=cs&&o.t<ce)?'closed':ov.some(o=>o.k==='jit'&&o.t>=cs&&o.t<ce)?'jit':'available', past=ce<=now;
       const lab=wd(d)+' '+dn(d)+' '+fmt24(cs)+' – '+(st==='closed'?tr('m_lClosed'):st==='jit'?tr('m_lJit'):tr('m_lAvail'));
-      h+='<button type="button" class="tt2-c '+st+(past?' past':'')+'" data-s="'+new Date(cs).toISOString()+'" style="top:'+px(m)+'px;height:'+(H-2)+'px" aria-label="'+esc(lab)+'"'+(past?' disabled':' onclick="openSlotMenu(\''+new Date(cs).toISOString()+'\',\''+st+'\')"')+'><span>'+fmt24(cs)+'</span></button>';
+      h+='<button type="button" class="tt2-c '+st+(past?' past':'')+'" data-s="'+new Date(cs).toISOString()+'" style="top:'+top(m)+'%;height:'+height(30)+'" aria-label="'+esc(lab)+'"'+(past?' disabled':' onclick="openSlotMenu(\''+new Date(cs).toISOString()+'\',\''+st+'\')"')+'><span>'+fmt24(cs)+'</span></button>';
     }});
     bks.filter(x=>tzKey(x.a,tz)===d.key).forEach(x=>{
       const t0=tzMin(x.a,tz), pr=parsePhone(x.b.contact_phone), long=(x.e-x.a)/6e4>30;
-      h+='<div role="button" tabindex="0" class="tt2-b '+(long?'long':'short')+'"'+(x.a>now?' draggable="true"':'')+' data-id="'+x.b.id+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" data-q="'+esc((x.b.student_name+' '+(x.b.contact_phone||'')).toLowerCase())+'" style="top:'+px(t0)+'px;height:'+hgt(t0,t0+(x.e-x.a)/6e4)+'px" aria-label="'+esc(wd(d)+' '+fmt24(x.a)+' '+x.b.student_name)+'" onclick="openBookingMenu(\''+x.b.id+'\')"><b>'+esc(x.b.student_name)+'</b><small>'+fmt24(x.a)+(pr.flag?' · '+pr.flag:'')+(x.b.series_id?' · 🔁':'')+(x.b.attendance==='attended'?' · '+ic('check'):x.b.attendance==='no_show'?' · '+ic('close'):x.b.attendance==='teacher_cancelled'?' · 🚫':'')+'</small></div>';
+      h+='<div role="button" tabindex="0" class="tt2-b '+(long?'long':'short')+'"'+(x.a>now?' draggable="true"':'')+' data-id="'+x.b.id+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}" data-q="'+esc((x.b.student_name+' '+(x.b.contact_phone||'')).toLowerCase())+'" style="top:'+top(t0)+'%;height:'+height((x.e-x.a)/6e4)+'" aria-label="'+esc(wd(d)+' '+fmt24(x.a)+' '+x.b.student_name)+'" onclick="openBookingMenu(\''+x.b.id+'\')"><b>'+esc(x.b.student_name)+'</b><small>'+fmt24(x.a)+(pr.flag?' · '+pr.flag:'')+(x.b.series_id?' · 🔁':'')+(x.b.attendance==='attended'?' · '+ic('check'):x.b.attendance==='no_show'?' · '+ic('close'):x.b.attendance==='teacher_cancelled'?' · 🚫':'')+'</small></div>';
     });
-    {const nm=tzMin(now,tz), dh=d.key<todayKey?px(to):d.key===todayKey?Math.max(0,Math.min(px(to),px(nm))):0; if(dh>0) h+='<div class="tt2-dim" aria-hidden="true" style="height:'+dh+'px"></div>';}
-    if(d.key===todayKey&&tzMin(now,tz)>=from&&tzMin(now,tz)<to) h+='<div class="tt2-now" style="top:'+px(tzMin(now,tz))+'px"></div>';
+    {const nm=tzMin(now,tz), dh=d.key<todayKey?100:d.key===todayKey?Math.max(0,Math.min(100,top(nm))):0; if(dh>0) h+='<div class="tt2-dim" aria-hidden="true" style="height:'+dh+'%"></div>';}
+    if(d.key===todayKey&&tzMin(now,tz)>=from&&tzMin(now,tz)<to) h+='<div class="tt2-now" style="top:'+top(tzMin(now,tz))+'%"></div>';
     h+='</div>';
   });
-  h+='</div></div><div class="tt2-legend"><span><i class="tt2-c available"></i>'+tr('m_lAvail')+'</span><span><i class="tt2-b short"></i>'+tr('m_lBookedShort')+'</span><span><i class="tt2-b long"></i>'+tr('m_lBookedLong')+'</span><span><i class="tt2-c closed"></i>'+tr('m_lClosed')+'</span><span><i class="tt2-c jit"></i>'+tr('m_lJit')+'</span><span><i class="tt2-un"></i>'+tr('m_lUn')+'</span></div><p class="mut" style="font-size:12px">'+tr('m_gridHint')+'</p>';
+  h+='</div></div><div class="tt2-legend"><span><i class="tt2-c available"></i>'+tr('m_lAvail')+'</span><span><i class="tt2-b short"></i>'+tr('m_lBookedShort')+'</span><span><i class="tt2-b long"></i>'+tr('m_lBookedLong')+'</span><span><i class="tt2-c closed"></i>'+tr('m_lClosed')+'</span><span><i class="tt2-c jit"></i>'+tr('m_lJit')+'</span><span><i class="tt2-un"></i>'+tr('m_lUn')+'</span></div><p class="mut" style="font-size:12px">'+tr('m_gridHint')+'</p><p class="mut tt-hint">'+tr('ttm_hint')+'</p><p class="mut tt-hint tt-rotate">'+tr('ttRotate')+'</p>';
   return h;
+}
+function toggleWeekFit(btn){
+  S.ttExpanded=!S.ttExpanded;
+  btn.closest('.teacher-week').classList.toggle('tt-expanded',S.ttExpanded);
+  btn.textContent=tr(S.ttExpanded?'ttFit':'ttExpand');
 }
 function setTtQ(v){S.ttQ=v; applyTtSearch()}
 function applyTtSearch(){
-  const q=(S.ttQ||'').trim().toLowerCase(), bs=document.querySelectorAll('.tt2-b'); let n=0;
+  const q=(S.ttQ||'').trim().toLowerCase(), bs=document.querySelectorAll('.tt2-b[data-q]'); let n=0;
   bs.forEach(b=>{const hit=!!q&&(b.dataset.q||'').includes(q); b.classList.toggle('hit',hit); b.classList.toggle('dim',!!q&&!hit); if(hit) n++});
   const c=document.getElementById('ttCount'); if(c) c.textContent=q?(n?n+' '+tr('m_matches'):tr('m_noMatch')):'';
 }
@@ -2223,7 +2317,10 @@ function teacherCalendar(){
     return '<button class="chip'+(S.calMode===m?' on':'')+'" onclick="setCalMode(\''+m+'\')">'+label+'</button>';
   }).join('');
 
-  let h='<div class="card"><div class="calnav calhead"><h2>'+tr('calendarTitle')+'</h2><div class="row">'+modeBtns+'<button class="btn" style="width:auto" onclick="startTeacherBooking()">'+ic('plus')+' '+tr('bookForStudent')+'</button></div></div>'+flashHtml()+'<p class="mut" style="margin-top:0">'+tr('calendarHint')+' (<b dir="ltr">'+esc(tz)+'</b>)</p>';
+  const isWeek=S.calMode==='week';
+  let h='<div class="card'+(isWeek?' teacher-week'+(S.ttExpanded?' tt-expanded':''):'')+'"><div class="calnav calhead"><h2>'+tr('calendarTitle')+'</h2><div class="row">'+modeBtns+'<button class="btn" style="width:auto" onclick="startTeacherBooking()">'+ic('plus')+' '+tr('bookForStudent')+'</button></div></div>'+flashHtml();
+  const calendarNote='<p class="mut" style="margin-top:0">'+tr('calendarHint')+' (<b dir="ltr">'+esc(tz)+'</b>)</p>';
+  if(!isWeek) h+=calendarNote;
 
   if(S.calMode==='day'){
     const d=new Date(); d.setDate(d.getDate()+S.dayOffset);
@@ -2235,13 +2332,14 @@ function teacherCalendar(){
       +'<b>'+d.toLocaleDateString(loc(),{timeZone:tz,weekday:'long',month:'short',day:'numeric'})+'</b>'
       +'</div>';
     h+=renderDayCol(dayObj, tz, fmtTime, fmt24, dayKey, minBookAt, true);
-  } else if(S.calMode==='week'){
+  } else if(isWeek){
     const wsd=lang==='ar'?0:1, td=new Date(), base=new Date(td); base.setDate(td.getDate()-((td.getDay()-wsd+7)%7)+S.calendarOffset*7);
     const days=[]; for(let i=0;i<7;i++){const d=new Date(base);d.setDate(base.getDate()+i);days.push({date:d,key:dayKey(d)});}
-    h+='<div class="calnav calwk"><div class="row"><button type="button" class="chip" aria-label="'+tr('previousWeek')+'" onclick="S.calendarOffset--;render()">‹</button><button type="button" class="chip" onclick="S.calendarOffset=0;render()">'+tr('todayBtn')+'</button><button type="button" class="chip" aria-label="'+tr('nextWeek')+'" onclick="S.calendarOffset++;render()">›</button><input type="date" class="datejump" aria-label="'+tr('m_jump')+'" value="'+days[0].key+'" onchange="jumpToDate(this.value)"></div>'
+    h+='<div class="tt-week-tools"><div class="calnav calwk"><div class="row"><button type="button" class="chip" aria-label="'+tr('previousWeek')+'" onclick="S.calendarOffset--;render()">‹</button><button type="button" class="chip" onclick="S.calendarOffset=0;render()">'+tr('todayBtn')+'</button><button type="button" class="chip" aria-label="'+tr('nextWeek')+'" onclick="S.calendarOffset++;render()">›</button><input type="date" class="datejump" aria-label="'+tr('m_jump')+'" value="'+days[0].key+'" onchange="jumpToDate(this.value)"></div>'
       +'<b>'+days[0].date.toLocaleDateString(loc(),{month:'short',day:'numeric'})+' – '+days[6].date.toLocaleDateString(loc(),{month:'short',day:'numeric',year:'numeric'})+'</b></div>'
-      +'<div class="row" style="margin:6px 0"><input type="search" class="ttsearch" id="ttSearch" placeholder="'+tr('m_searchStudent')+'" aria-label="'+tr('m_searchStudent')+'" value="'+esc(S.ttQ||'')+'" oninput="setTtQ(this.value)"><span class="mut" id="ttCount" role="status"></span></div>';
-    h+=renderWeekTimetable(days,tz,dayKey,minBookAt);
+      +'<div class="row tt-week-search"><input type="search" class="ttsearch" id="ttSearch" placeholder="'+tr('m_searchStudent')+'" aria-label="'+tr('m_searchStudent')+'" value="'+esc(S.ttQ||'')+'" oninput="setTtQ(this.value)"><span class="mut" id="ttCount" role="status"></span></div>'
+      +'<button type="button" class="chip tt-fit-toggle" onclick="toggleWeekFit(this)">'+tr(S.ttExpanded?'ttFit':'ttExpand')+'</button></div>';
+    h+=renderWeekTimetable(days,tz,dayKey)+calendarNote;
   } else {
     payLazy();
     if(!S.dBk.length){
@@ -2457,9 +2555,10 @@ function viewDash(){
   const col=ls.get('navCollapsed')==='1', rtl=lang==='ar';
   const nav='<nav class="side'+(col?' col':'')+(S.navOpen?' open':'')+'" aria-label="'+tr('nav_main')+'"><div class="side-hd"><b>BookMyClass</b><button type="button" class="side-x" onclick="setNav(false)" aria-label="'+tr('nav_close')+'">'+ic('close')+'</button></div><button type="button" class="side-tg" onclick="toggleNav()" aria-expanded="'+(!col)+'" aria-label="'+tr(col?'nav_expand':'nav_collapse')+'" title="'+tr(col?'nav_expand':'nav_collapse')+'">'+((col!==rtl)?'›':'‹')+'</button>'
     +tabs.map(k=>'<button type="button" class="side-i'+(S.tab===k?' on':'')+'"'+(S.tab===k?' aria-current="page"':'')+' title="'+esc(tr(NAV[k][1]))+'" onclick="setTab(\''+k+'\')"><span class="ic" aria-hidden="true">'+NAV[k][0]+'</span><span class="lb">'+tr(NAV[k][1])+'</span>'+(k==='notif'?'<span class="dot" id="navDot"'+(S.unread?'':' hidden')+'>'+(S.unread>99?'99+':S.unread)+'</span>':'')+'</button>').join('')+'<div class="side-ft"><p class="mut">'+tr('hi')+' '+esc(S.user.user_metadata?.full_name||S.user.email)+'</p><span class="seg" role="group" aria-label="Theme">'+[['system',ic('monitor'),'m_themeSys'],['light',ic('sun'),'m_themeLight'],['dark',ic('moon'),'m_themeDark']].map(([k,i,l])=>'<button type="button" aria-pressed="'+((ls.get('theme')||'system')===k)+'" title="'+tr(l)+'" aria-label="'+tr(l)+'" onclick="setTheme(\''+k+'\')">'+i+'</button>').join('')+'</span><button type="button" class="chip" onclick="toggleLang()">'+tr('lang')+'</button><button type="button" class="chip" onclick="signOut()">'+tr('out')+'</button></div></nav>';
-  const content=({link:tabLink,calendar:()=>markCard()+teacherCalendar(),bk:()=>markCard()+tabBookings(),hours:tabHours,types:tabTypes,notif:tabNotif,me:(!isT&&!isA)?()=>flashHtml()+rewardsCard():tabMe,mine:(!isT&&!isA)?tabStudent:tabMine,prof:tabProfile,acct:tabAcct,rank:tabRank,credits:tabCredits,income:tabIncome,history:tabHistory,stats:tabStats,sched:tabSched,inv:()=>flashHtml()+invitesCard(),admin:adminDashboard}[S.tab]||tabLink)();
+  const weekFirst=isT&&S.tab==='calendar'&&S.calMode==='week';
+  const content=({link:tabLink,calendar:()=>weekFirst?teacherCalendar()+markCard():markCard()+teacherCalendar(),bk:()=>markCard()+tabBookings(),hours:tabHours,types:tabTypes,notif:tabNotif,me:(!isT&&!isA)?()=>flashHtml()+rewardsCard():tabMe,mine:(!isT&&!isA)?tabStudent:tabMine,prof:tabProfile,acct:tabAcct,rank:tabRank,credits:tabCredits,income:tabIncome,history:tabHistory,stats:tabStats,sched:tabSched,inv:()=>flashHtml()+invitesCard(),admin:adminDashboard}[S.tab]||tabLink)();
   const bt4=['calendar','link','credits'], btm=(isT&&!isA)||(isT&&isA)?'<nav class="btm" aria-label="'+tr('nav_main')+'">'+bt4.map(k=>'<button type="button"'+(S.tab===k?' class="on" aria-current="page"':'')+' onclick="setTab(\''+k+'\')"><span class="ic" aria-hidden="true">'+NAV[k][0]+'</span><span>'+tr(k==='credits'?'nav_credits_s':NAV[k][1])+'</span></button>').join('')+'<button type="button"'+(bt4.includes(S.tab)?'':' class="on"')+' onclick="setNav(true)" aria-haspopup="true"><span class="ic" aria-hidden="true">'+ic('menu')+'</span><span>'+tr('nav_more')+'</span>'+(S.unread?'<span class="dot">'+(S.unread>99?'99+':S.unread)+'</span>':'')+'</button></nav>':(!isT&&!isA?stuBar():'');
-  return '<div class="shell">'+nav+'<div class="sidebk'+(S.navOpen?' show':'')+'" onclick="setNav(false)"></div><section class="main" aria-label="'+esc(tr(NAV[S.tab][1]))+'">'+(isT?whatsNew():'')+content+(btm?'<div class="btm-sp"></div>':'')+'</section>'+btm+'</div>';
+  return '<div class="shell">'+nav+'<div class="sidebk'+(S.navOpen?' show':'')+'" onclick="setNav(false)"></div><section class="main" aria-label="'+esc(tr(NAV[S.tab][1]))+'">'+(isT&&!weekFirst?whatsNew():'')+content+(weekFirst?whatsNew():'')+(btm?'<div class="btm-sp"></div>':'')+'</section>'+btm+'</div>';
 }
 function tabMine(){return flashHtml()+(S.mine.length?minesCard():'<div class="card"><h2>'+tr('mine')+'</h2><p class="mut">'+tr('noSessions')+'</p></div>')+pastCard(false)}
 function stuBar(){
@@ -2704,9 +2803,30 @@ function renderModal(){
   const first=(m.busy||m.type==='bookingMenu')?null:M.querySelector('input,select,textarea,button:not([disabled])'); if(first&&first.focus) first.focus();
 }
 
-// schedule opens with today's column next to the hour labels; later re-renders keep the user's own scroll
+function layoutWeekFit(){
+  const card=document.querySelector('.teacher-week');
+  if(!card) return;
+  const g=card.querySelector('.tt2-wrap'), header=g?.querySelector('.tt2-h');
+  if(!header||!weekLandscape.matches) return;
+  const nav=document.querySelector('.btm');
+  const y=g.getBoundingClientRect().top+window.scrollY;
+  const room=Math.floor(document.documentElement.clientHeight-y-header.offsetHeight-(nav?.offsetHeight||0)-6);
+  g.style.setProperty('--tt-fit-height',Math.max(32,room)+'px');
+  g.classList.toggle('tt-room-tight',room<120);
+}
+const weekLandscape=matchMedia('(orientation: landscape) and (max-height: 600px) and (max-width: 1024px)');
+const weekLayout=typeof ResizeObserver==='function'?new ResizeObserver(layoutWeekFit):null;
+function watchWeekFit(){
+  weekLayout?.disconnect();
+  const card=document.querySelector('.teacher-week');
+  if(!card) return;
+  layoutWeekFit();
+  for(const el of document.querySelectorAll('.hero,.btm,.teacher-week .calhead,.tt-week-tools')) weekLayout?.observe(el);
+}
+window.addEventListener('resize',layoutWeekFit);
+// Keep the student schedule's existing horizontal positioning.
 function openOnToday(){
-  const w=document.querySelector('.tt2-wrap'); if(!w) return;
+  const w=document.querySelector('.tt2-wrap'); if(!w||w.closest('.teacher-week')) return;
   if(!w._b){w._b=1; w.addEventListener('scroll',()=>{S._ttScroll=w.scrollLeft},{passive:true})}
   if(S._ttScroll!=null){w.scrollLeft=S._ttScroll; return}
   const t=w.querySelector('.tt2-h.today'); if(!t) return;
@@ -2744,7 +2864,7 @@ function render(){
     : !S.me ? '<div class="card mut">…</div>'
     : (dash||isStud) ? viewDash()
     : viewHome();
-  openOnToday(); avPlay(); avMs();
+  watchWeekFit(); openOnToday(); avPlay(); avMs();
   renderModal(); renderPanel(); updateBadges(); applyTtSearch(); payRefresh(); document.body.classList.toggle('nav-lock',!!S.navOpen); pwaRefresh(); if(S.infoOpen&&!document.querySelector('.inf.on')) S.infoOpen=null; ovSync(); btmFx();
   document.title=(S.slug&&S.t?tr('bookWith')+' '+S.t.display_name+' · ':(dash||isStud)&&NAV[S.tab]?tr(NAV[S.tab][1])+' · ':'')+'BookMyClass';
 }
