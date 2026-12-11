@@ -923,7 +923,9 @@ Object.assign(T.en,{av_gw:'This week',av_gwhit:'This week: average reached',av_o
 Object.assign(T.ar,{av_gw:'هذا الأسبوع',av_gwhit:'هذا الأسبوع: بلغت المتوسط',av_of:'{a} من {b}',av_sk:'{n} أسابيع متتالية',av_msBest:'أفضل أسبوع جديد: {v}. أحسنت.',av_msSk:'{n} أسابيع متتالية فيها حصص.',av_close:'إغلاق',av_slide:'الشريحة {n}',pd_done:'مدفوع'});
 Object.assign(T.en,{av_title:'Averages',av_wk:'Weekly average',av_last:'Last full week',av_mo:'Monthly average',av_yr:'Yearly average',av_best:'Best week',av_low:'Lowest week',av_ytd:'This year so far',av_wof:'Week of {d}',av_based:'Average of the {n} weeks with lessons in the last 12 weeks. Month and year are projections of your average week.',av_few:'Few weeks so far, so treat it as a rough guide.',av_none:'No full week with lessons in the last 12 weeks yet.'});
 Object.assign(T.ar,{av_title:'المتوسطات',av_wk:'متوسط الأسبوع',av_last:'آخر أسبوع كامل',av_mo:'متوسط الشهر',av_yr:'متوسط السنة',av_best:'أفضل أسبوع',av_low:'أدنى أسبوع',av_ytd:'هذه السنة حتى الآن',av_wof:'أسبوع {d}',av_based:'متوسط {n} أسابيع فيها حصص خلال آخر 12 أسبوعًا. الشهر والسنة تقديرات مبنية على متوسط أسبوعك.',av_few:'عدد الأسابيع قليل حتى الآن، فاعتبره تقديرًا تقريبيًا.',av_none:'لا يوجد أسبوع كامل فيه حصص خلال آخر 12 أسبوعًا بعد.'});
+Object.assign(T.en,{inc_err:'Could not load income.'});
 Object.assign(T.en,{inc_pTitle:'Student prices',inc_pHint:'Set what each student pays per lesson. Then tap "Apply to past lessons" so lessons already booked start counting.',inc_pNone:'No students yet. Students appear here once they have a booking.'});
+Object.assign(T.ar,{inc_err:'تعذّر تحميل الدخل.'});
 Object.assign(T.ar,{inc_pTitle:'أسعار الطلاب',inc_pHint:'حدّد ما يدفعه كل طالب عن الحصة. ثم اضغط «تطبيق على الحصص السابقة» لتبدأ الحصص المحجوزة بالاحتساب.',inc_pNone:'لا يوجد طلاب بعد. يظهر الطلاب هنا عندما يكون لديهم حجز.'});
 Object.assign(T.en,{pay_aS:'After the lesson',pay_bS:'Before (balance)',ap_short:'Apply to past lessons',cr_overS:'{n} over',cr_addS:'Add',cr_sTotal:'Total',cr_sTaught:'Taught',cr_sBooked:'Booked',cr_sFree:'Free'});
 Object.assign(T.ar,{pay_aS:'بعد الحصة',pay_bS:'قبل (رصيد)',ap_short:'تطبيق على الحصص السابقة',cr_overS:'{n} زائدة',cr_addS:'إضافة',cr_sTotal:'الإجمالي',cr_sTaught:'تمت',cr_sBooked:'محجوزة',cr_sFree:'متاحة'});
@@ -1194,8 +1196,16 @@ function incAvgCard(LL,c,first){
 }
 function incPriceCard(){
   if(!S.pay) return '';
-  const seen=new Set(), L=[];
-  S.pay.names.forEach(b=>{ if(b&&b.key&&!seen.has(b.key)){seen.add(b.key); L.push({key:b.key,name:b.name||''})} });
+  const seen=new Map();
+  S.pay.names.forEach(b=>{
+    if(!b||!b.key) return;
+    let e=seen.get(b.key);
+    if(!e){ e={key:b.key,name:b.name||'',names:{},acct:''}; seen.set(b.key,e); }
+    if(b.name) e.names[String(b.name).trim().toLowerCase()]=1;
+    const ac=b.acct&&String(b.acct).trim(); if(ac) e.acct=ac;
+  });
+  const L=[...seen.values()];
+  L.forEach(e=>{ if(e.acct&&e.names[e.acct.toLowerCase()]) e.name=e.acct; });
   L.sort((a,b)=>a.name.localeCompare(b.name));
   const rows=L.map(st=>'<div class="cr-prow"><b class="cr-pn" dir="auto">'+esc(st.name)+'</b>'+priceRowHtml(st.key,payTerms(st.key))+'</div>').join('');
   return '<div class="card" id="incPrices"><h2>'+tr('inc_pTitle')+'</h2><p class="mut" style="margin:6px 0 4px">'+tr('inc_pHint')+'</p>'+(rows||'<p class="mut">'+tr('inc_pNone')+'</p>')+'</div>';
@@ -1204,7 +1214,7 @@ function tabIncome(){
   const head='<div class="card infw"><div class="row" style="flex-wrap:nowrap;justify-content:space-between"><h2 style="margin:0">'+tr('inc_title')+'</h2>'+info('inc')+'</div>'+infoNote('inc')+'<p class="mut" style="margin:8px 0 0">'+tr('inc_hint')+'</p></div>';
   payLazy();
   if(S.pay&&!incHas()) return flashHtml()+head+'<div class="card"><p style="margin:0;font-weight:600">'+tr('inc_empty')+'</p><ol class="inc-steps"><li>'+tr('inc_s1')+'</li><li>'+tr('inc_s2')+'</li><li>'+tr('inc_s3')+'</li></ol><button type="button" class="btn" style="margin:0" onclick="incSetPrice()">'+tr('inc_setp')+'</button></div>'+incPriceCard();
-  if(S.incErr) return flashHtml()+head+'<div class="card"><p class="err">'+tr('h_err')+'</p><button type="button" class="chip" onclick="S.incErr=false;loadInc()">'+tr('cr_retry')+'</button></div>';
+  if(S.incErr) return flashHtml()+head+'<div class="card"><p class="err">'+tr('inc_err')+'</p><button type="button" class="chip" onclick="S.incErr=false;loadInc()">'+tr('cr_retry')+'</button></div>';
   if(!S.inc){ incLazy(); return flashHtml()+head+'<div class="card mut" role="status">'+tr('h_loading')+'</div>'; }
   const p=S.ip||'30', from=p==='all'?0:Date.now()-(+p)*86400000, LL=S.inc.lessons, T={};
   const tt=c=>T[c]||(T[c]={earned:0,received:0,due:0});
