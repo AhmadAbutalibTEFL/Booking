@@ -389,6 +389,39 @@ html,body{max-width:100%;overflow-x:hidden}
 .bk-day{flex:none;min-width:58px;min-height:64px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:6px 8px;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;scroll-snap-align:start}.bk-day small{font-size:12px;color:var(--mut);white-space:nowrap;line-height:1.2}.bk-day b{font-size:19px;line-height:1.2}.bk-day.on{background:var(--pri);border-color:var(--pri);color:#fff}.bk-day.on small{color:#fff}
 .bk-times{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}.bk-time{min-height:46px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap;padding:0 4px}.bk-time.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .bk-names{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.bk-names .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* teaching milestones */
+.ms-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ms-tile{background:var(--line);border-radius:10px;padding:12px 6px;text-align:center}:root[data-theme=dark] .ms-tile{background:#23264a}.ms-tile b{display:block;font-size:20px}.ms-tile small{color:var(--mut);font-size:11px}
+.ms-bar{height:9px;background:var(--line);border-radius:99px;overflow:hidden}.ms-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pri),#a855f7);border-radius:99px}
+.ms-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.ms-row:first-of-type{border-top:0}.ms-ic{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
+.ms-row.done .ms-ic{background:rgba(47,196,178,.18);color:#0b7d70}:root[data-theme=dark] .ms-row.done .ms-ic{color:var(--acc)}
+.ms-row.cur .ms-ic{background:rgba(91,91,240,.2);color:var(--pri)}.ms-row.lock{color:var(--mut)}.ms-row.lock .ms-ic{background:var(--line)}
+.ms-row b{font-size:13.5px;display:block}.ms-row small{color:var(--mut);font-size:11.5px}.ms-tag{margin-inline-start:auto;font-size:10.5px;padding:3px 8px;border-radius:99px;flex:none}
+.ms-row.done .ms-tag{background:rgba(47,196,178,.15);color:#0b7d70}:root[data-theme=dark] .ms-row.done .ms-tag{color:var(--acc)}.ms-row.cur .ms-tag{background:rgba(91,91,240,.18);color:var(--pri)}
+/* teaching record certificate + verification */
+.ct-sheet{background:#fff;color:#1d2340;border:1px solid #c9cde0;border-radius:10px;max-width:640px;margin:0 auto}
+.ct-inner{border:2px solid #2b2f55;margin:10px;padding:26px 22px;position:relative;text-align:center;font-family:Georgia,'Times New Roman',serif}
+.ct-strip{position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,#5b5bf0,#2fc4b2)}
+.ct-brand{font-family:'Segoe UI',system-ui,sans-serif;font-size:12px;letter-spacing:3px;color:#5b5bf0;font-weight:700;text-transform:uppercase}
+.ct-sub{font-family:'Segoe UI',system-ui,sans-serif;font-size:9px;letter-spacing:2px;color:#8a8fb0;text-transform:uppercase;margin-top:3px}
+.ct-h1{font-size:26px;font-weight:400;margin:16px 0 4px}
+.ct-rule{width:90px;height:1px;background:#c9cde0;margin:8px auto 12px}
+.ct-to{font-size:11px;color:#6b7194;font-style:italic}
+.ct-name{font-size:23px;border-bottom:1px solid #e1e5f6;display:inline-block;padding:0 26px 8px;margin:5px 0 12px}
+.ct-head{font-size:15px}.ct-head b{font-size:19px}
+.ct-line{font-size:11.5px;color:#6b7194;margin-top:7px}
+.ct-seal{width:64px;height:64px;border:2px solid #2b2f55;border-radius:50%;margin:16px auto 4px;display:flex;align-items:center;justify-content:center;position:relative}
+.ct-seal:before{content:"";position:absolute;inset:4px;border:1px solid #8a8fb0;border-radius:50%}.ct-seal span{font-size:14px;letter-spacing:2px;color:#2b2f55}
+.ct-sealcap{font-family:'Segoe UI',system-ui,sans-serif;font-size:8px;letter-spacing:1.5px;color:#8a8fb0;text-transform:uppercase}
+.ct-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:18px;text-align:start;font-family:'Segoe UI',system-ui,sans-serif}
+.ct-meta{font-size:10px;color:#6b7194}.ct-meta b{color:#1d2340}
+.ct-sig{font-size:10px;color:#6b7194;text-align:center;flex:none}.ct-sig .ln{border-top:1px solid #2b2f55;padding-top:4px;font-size:11px;color:#1d2340}
+.ct-qr{text-align:center;flex:none}.ct-qr img{width:86px;height:86px;display:block}.ct-qr .cap{font-size:8.5px;color:#6b7194;margin-top:4px}.ct-qr a{font-size:9px;color:#5b5bf0}
+.ct-fine{font-family:'Segoe UI',system-ui,sans-serif;font-size:8px;color:#9aa0c8;margin-top:14px;text-align:center;line-height:1.5}
+.vf-pill{display:inline-block;padding:4px 12px;border-radius:99px;font-size:12px;font-weight:700}
+.vf-ok{background:rgba(47,196,178,.15);color:#0b7d70}:root[data-theme=dark] .vf-ok{color:var(--acc)}.vf-bad{background:var(--danger-bg);color:var(--danger)}
+@media print{body *{visibility:hidden}#certPrint,#certPrint *{visibility:visible}#certPrint{position:fixed;inset:0;background:#fff;padding:10px;overflow:visible}.ct-sheet{border-radius:0;max-width:none}.ct-actions{display:none}}
+@media(max-width:380px){.ct-foot{flex-direction:column;align-items:center;text-align:center}.ct-meta{text-align:center}}
 </style>
 <script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <script>(function(){function show(m){if(!document.body){document.addEventListener('DOMContentLoaded',function(){show(m)});return}var d=document.getElementById('bmcFatal');if(!d){d=document.createElement('div');d.id='bmcFatal';d.setAttribute('role','alert');d.style.cssText='position:fixed;z-index:99999;left:8px;right:8px;bottom:8px;background:#fff;color:#7a0010;border:2px solid #b00020;border-radius:12px;padding:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);max-height:50vh;overflow:auto;direction:ltr;text-align:left';document.body.appendChild(d)}d.innerHTML='<b>Something went wrong.</b> Please reload. If it keeps happening, send a screenshot of this box.<br><code style="white-space:pre-wrap;word-break:break-all"></code><br><button type="button" onclick="location.reload()" style="margin-top:6px;padding:6px 12px">Reload</button>';d.querySelector('code').textContent=m}window.__bmcFatal=show;window.addEventListener('error',function(e){show((e.message||'error')+'  @ '+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno)})})();</script>
@@ -426,6 +459,7 @@ html,body{max-width:100%;overflow-x:hidden}
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" integrity="sha384-sPwMflxqfAN+Q5mvlkLmHiX3PORGbZSXHiSGPTXT9VHCD/AB+b+r+vJWsqprv+7k" crossorigin="anonymous"></script>
 <script>
 // ====== CONFIG: your Supabase URL + publishable (anon) key ======
@@ -913,13 +947,150 @@ async function markAtt(id,st,el){
   // refresh the affected panels in place instead of blanking them first
   loadPast(true); refreshTstats(); flash(st==='attended'?tr('r_markedAtt'):tr('r_markedNo'),false);
 }
+// ---- teaching milestones + teaching records (private progress; opt-in shareable record) ----
+const MS_STEPS=[10,25,50,100];
+let _msLoaded=false;
+function loadTeach(){ if(!S.me||!S.me.teacher) return;
+  sb.rpc('get_teaching_totals').then(({data,error})=>{ _msLoaded=true;
+    if(error){S.msErr=true;return} S.msErr=false; S.ms=data;
+    sb.rpc('get_my_teaching_records').then(r=>{ if(!r.error){S.msRecs=r.data||[];S.msRecsOff=false}else{S.msRecsOff=true} if(S.tab==='me') render(); });
+    if(S.tab==='me') render();
+  },()=>{_msLoaded=true;S.msErr=true;if(S.tab==='me') render();});
+}
+function msNext(h){ for(const m of MS_STEPS) if(h<m) return m; return null; }
+function milestonesTab(){
+  if(S.me&&S.me.teacher&&!S.ms&&!_msLoaded&&!S.msErr){_msLoaded='loading';setTimeout(loadTeach,0)}
+  if(S.msErr) return '<div class="card"><h2>'+tr('tMe')+'</h2><p class="err">'+tr('ms_err')+'</p><p class="mut">'+tr('ms_setup')+'</p><button type="button" class="chip" onclick="S.msErr=false;_msLoaded=false;render()">'+tr('cr_retry')+'</button></div>';
+  if(!S.ms) return '<div class="card mut" role="status">'+tr('r_loading')+'</div>';
+  const t=S.ms, h=+t.hours||0, nx=msNext(h);
+  let out='<div class="card"><div class="ms-tiles">'
+    +'<div class="ms-tile"><b>'+(Math.round(h*10)/10)+'</b><small>'+tr('ms_hours')+'</small></div>'
+    +'<div class="ms-tile"><b>'+(t.lessons||0)+'</b><small>'+tr('ms_lessons')+'</small></div>'
+    +'<div class="ms-tile"><b>'+(t.unmarked||0)+'</b><small>'+tr('ms_unmarkedT')+'</small></div></div>'
+    +(t.unmarked>0?'<p class="mut" style="margin:8px 0 0">'+tr('ms_unmarked').replace('{n}',t.unmarked)+'</p>':'')
+    +(h>0?'<p class="mut" style="margin:6px 0 0">'+tr('ms_ind').replace('{h}',Math.round((+t.independent_hours||0)*10)/10).replace('{p}',h?Math.round((+t.independent_hours||0)/h*100):0)+'</p>':'')
+    +'</div>';
+  if(nx){ const prev=MS_STEPS.filter(m=>m<nx).pop()||0, pct=Math.min(100,Math.round((h-prev)/(nx-prev)*100));
+    out+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">'+tr('ms_next').replace('{n}',nx)+'</h2><span class="mut" style="font-size:13px">'+(Math.round(h*10)/10)+' / '+nx+'</span></div>'
+      +'<div class="ms-bar" style="margin-top:8px"><i style="width:'+pct+'%"></i></div>'
+      +'<p class="mut" style="margin:7px 0 0;font-size:12px">'+tr('ms_toGo').replace('{n}',Math.round((nx-h)*10)/10)+' '+tr('ms_noReset')+'</p></div>';
+  }
+  out+='<div class="card"><h2>'+tr('ms_list')+'</h2>'+MS_STEPS.map(m=>{
+    const done=h>=m, cur=nx===m;
+    return '<div class="ms-row '+(done?'done':cur?'cur':'lock')+'"><span class="ms-ic" aria-hidden="true">'+(done?'✓':cur?'★':'·')+'</span><div><b>'+tr('ms_step').replace('{n}',m)+'</b>'
+      +(done?'<small>'+tr('ms_reached')+'</small>':cur?'<small>'+tr('ms_toGo').replace('{n}',Math.round((m-h)*10)/10)+'</small>':'')+'</div>'
+      +(done?'<span class="ms-tag">'+tr('ms_reached')+'</span>':cur?'<span class="ms-tag">'+tr('ms_inprog')+'</span>':'')+'</div>';
+  }).join('')+'<p class="mut" style="margin:6px 0 0;font-size:12px">'+tr('ms_more')+'</p></div>';
+  out+=recordCard();
+  out+='<div class="card"><h2>'+tr('ms_how')+'</h2><ul style="margin:0;padding-inline-start:18px;font-size:12.5px;color:var(--mut);line-height:1.6">'
+    +'<li>'+tr('ms_h1')+'</li><li>'+tr('ms_h2')+'</li><li>'+tr('ms_h3')+'</li><li>'+tr('ms_h4')+'</li><li>'+tr('ms_h5')+'</li></ul></div>';
+  if(S.certView) out+=certView();
+  return out;
+}
+function recordCard(){
+  if(S.msRecsOff) return '<div class="card"><h2>'+tr('rec_title')+'</h2><p class="mut" style="margin:0;font-size:13px">'+tr('rec_soon')+'</p></div>';
+  const recs=S.msRecs||[], active=recs.find(r=>!r.revoked&&!r.superseded);
+  let h='<div class="card"><h2>'+tr('rec_title')+'</h2>';
+  if(!active){
+    h+='<p class="mut" style="margin:0 0 10px;font-size:13px">'+tr('rec_off')+'</p>'
+      +'<button type="button" class="btn" onclick="issueRecord()">'+tr('rec_create')+'</button>';
+  }else{
+    const url=location.origin+'/?record='+active.record_no;
+    h+='<p class="mut" style="margin:0 0 4px;font-size:13px">'+tr('rec_active')+'</p>'
+      +'<p style="font-size:12px;word-break:break-all"><b>'+esc(active.record_no)+'</b> · <span class="mut">'+esc(url)+'</span></p>'
+      +'<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">'
+      +'<button type="button" class="chip on" onclick="S.certView=\''+active.record_no+'\';render();setTimeout(()=>{const e=document.getElementById(\'certPrint\');e&&e.scrollIntoView()},50)">'+tr('rec_view')+'</button>'
+      +'<button type="button" class="chip" onclick="copyRecLink(\''+active.record_no+'\')">'+tr('rec_copy')+'</button>'
+      +'<button type="button" class="chip" onclick="issueRecord()">'+tr('rec_reissue')+'</button>'
+      +'<button type="button" class="chip" onclick="revokeRecord(\''+active.id+'\')">'+tr('rec_revoke')+'</button></div>';
+  }
+  const old=recs.filter(r=>r.revoked||r.superseded);
+  if(old.length) h+='<p class="mut" style="margin:10px 0 0;font-size:11.5px">'+old.map(r=>esc(r.record_no)+' · '+(r.revoked?tr('rec_wasRevoked'):tr('rec_wasSuperseded'))).join('<br>')+'</p>';
+  return h+'</div>';
+}
+async function issueRecord(){
+  const {data,error}=await sb.rpc('issue_teaching_record');
+  if(error){flash(error.message==='no attended lessons yet'?tr('rec_none'):error.message,true);return}
+  S.msRecs=null; _msLoaded=false; await new Promise(r=>{loadTeach();setTimeout(r,400)});
+  S.certView=data.record_no; celebrate(true); showToast(tr('rec_created').replace('{id}',data.record_no)); render();
+}
+async function revokeRecord(id){
+  if(!confirm(tr('rec_revokeAsk'))) return;
+  const {error}=await sb.rpc('revoke_teaching_record',{p_id:id});
+  if(error){flash(error.message,true);return}
+  S.certView=null; S.msRecs=null; _msLoaded=false; loadTeach(); showToast(tr('rec_revoked')); render();
+}
+function copyRecLink(no){
+  const url=location.origin+'/?record='+no;
+  const done=()=>showToast(tr('rec_copied'));
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done,()=>{window.prompt(tr('rec_copy'),url)});
+  else window.prompt(tr('rec_copy'),url);
+}
+function qrDataUrl(text,cell){
+  try{ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createDataURL(cell||4,2); }catch(e){ return null; }
+}
+function certView(){
+  const recs=S.msRecs||[], r=recs.find(x=>x.record_no===S.certView)||recs.find(x=>!x.revoked&&!x.superseded);
+  if(!r||!S.ms) return '';
+  const nm=(S.me.teacher.display_name||(S.user.user_metadata&&(S.user.user_metadata.full_name||S.user.user_metadata.name))||'').trim()||tr('vf_teacher');
+  const url=location.origin+'/?record='+r.record_no, qr=qrDataUrl(url,4);
+  const ms=(r.milestones||[]).map(m=>tr('ms_step').replace('{n}',m)).join(' · ');
+  return '<div id="certPrint"><div class="ct-sheet"><div class="ct-inner"><div class="ct-strip"></div>'
+    +'<div class="ct-brand">BookMyClass</div><div class="ct-sub">'+tr('ct_sub')+'</div>'
+    +'<div class="ct-h1">'+tr('ct_title')+'</div><div class="ct-rule"></div>'
+    +'<div class="ct-to">'+tr('ct_to')+'</div><div class="ct-name">'+esc(nm)+'</div>'
+    +'<div class="ct-head">'+tr('ct_head').replace('{h}',Math.round((+r.hours||0)*10)/10)+'</div>'
+    +'<div class="ct-line">'+tr('ct_line').replace('{l}',r.lessons).replace('{d}',r.first_lesson||'—')+(ms?' · '+tr('ct_ms')+': '+esc(ms):'')+'</div>'
+    +'<div class="ct-seal"><span>BMC</span></div><div class="ct-sealcap">'+tr('ct_seal')+'</div>'
+    +'<div class="ct-foot"><div class="ct-meta">'+tr('ct_issued')+' <b>'+String(r.issued_at).slice(0,10)+'</b><br>'+tr('ct_record')+' <b>'+esc(r.record_no)+'</b></div>'
+    +'<div class="ct-sig"><div class="ln">BookMyClass</div>'+tr('ct_issuer')+'</div>'
+    +'<div class="ct-qr">'+(qr?'<a href="'+esc(url)+'"><img src="'+qr+'" alt="QR"></a>':'')+'<div class="cap">'+tr('ct_scan')+'</div><a href="'+esc(url)+'">'+tr('ct_verify')+'</a></div></div>'
+    +'<div class="ct-fine">'+tr('ct_fine')+'</div></div></div>'
+    +'<div class="row ct-actions" style="justify-content:center;gap:8px;margin:10px 0"><button type="button" class="btn" style="width:auto" onclick="window.print()">'+tr('ct_save')+'</button>'
+    +'<button type="button" class="chip" onclick="S.certView=null;render()">'+tr('ct_back')+'</button></div></div>';
+}
+async function checkMilestone(toast){
+  try{ const {data,error}=await sb.rpc('check_teaching_milestone'); if(error) return;
+    if(data&&data.reached&&data.reached.length&&toast){ celebrate(true); showToast(tr('n_milestone').replace('{m}',data.reached[data.reached.length-1]).replace('{h}',Math.round((data.hours||0)*10)/10)); }
+  }catch(e){}
+}
+// ---- public record verification (signed-out friendly) ----
+let _vfLoaded=false;
+function viewVerify(){
+  if(!_vfLoaded){_vfLoaded=true;
+    sb.rpc('get_teaching_record',{p_record_no:S.verify}).then(({data,error})=>{S.vfErr=!!error;S.vf=data||null;render();},()=>{S.vfErr=true;render();});
+    return '<div class="card mut" role="status">'+tr('r_loading')+'</div>';
+  }
+  if(S.vfErr) return '<div class="card"><h2>'+tr('vf_title')+'</h2><p class="err">'+tr('vf_err')+'</p></div>';
+  if(!S.vf) return '<div class="card mut" role="status">'+tr('r_loading')+'</div>';
+  const v=S.vf;
+  if(v.status==='not_found') return '<div class="card"><h2>'+tr('vf_title')+'</h2><p><span class="vf-pill vf-bad">'+tr('vf_notfound')+'</span></p><p class="mut">'+esc(S.verify)+'</p></div>';
+  if(v.status==='revoked') return '<div class="card"><h2>'+tr('vf_title')+'</h2><p><span class="vf-pill vf-bad">'+tr('vf_revoked')+'</span></p><p class="mut">'+esc(v.record_no)+'</p></div>';
+  const sup=v.status==='superseded';
+  let h='<div class="card"><h2>'+tr('vf_title')+'</h2>'
+    +'<p><span class="vf-pill '+(sup?'vf-bad':'vf-ok')+'">'+(sup?tr('vf_superseded'):tr('vf_valid'))+'</span></p>'
+    +'<div class="ms-tiles" style="margin-top:10px">'
+    +'<div class="ms-tile"><b>'+(Math.round((+v.hours||0)*10)/10)+'</b><small>'+tr('vf_hours')+'</small></div>'
+    +'<div class="ms-tile"><b>'+(v.lessons||0)+'</b><small>'+tr('vf_lessons')+'</small></div>'
+    +'<div class="ms-tile"><b>'+esc(String(v.issued_at).slice(0,10))+'</b><small>'+tr('vf_issued')+'</small></div></div>'
+    +(sup?'':'<p style="margin:10px 0 0;font-size:14px"><b>'+esc(v.teacher||'')+'</b></p>')
+    +'<p class="mut" style="margin:6px 0 0;font-size:12px">'+esc(v.record_no)+(v.first_lesson?' · '+tr('vf_since')+' '+esc(String(v.first_lesson)):'')+'</p>'
+    +(sup&&v.current?'<button type="button" class="chip on" style="margin-top:10px" onclick="location.search=\'?record=\'+encodeURIComponent(\''+esc(v.current)+'\')">'+tr('vf_current').replace('{id}',esc(v.current))+'</button>':'')
+    +'</div>'
+    +'<div class="card"><h2>'+tr('vf_confirm')+'</h2><ul style="margin:0;padding-inline-start:18px;font-size:12.5px;color:var(--mut);line-height:1.6">'
+    +'<li>'+tr('vf_c1')+'</li><li>'+tr('vf_c2')+'</li><li>'+tr('vf_c3')+'</li></ul></div>';
+  return h;
+}
+Object.assign(T.en,{tMe:'Teaching Milestones',ms_err:'Could not load your teaching totals.',ms_setup:'If this keeps happening, the teaching-milestones database update is not installed yet. Run it in Supabase, then reload.',ms_hours:'Hours taught',ms_lessons:'Lessons taught',ms_unmarkedT:'To mark',ms_unmarked:'{n} past lessons not marked yet. Mark attendance so they count.',ms_ind:'{h} of these hours ({p}%) were booked by students from their own accounts.',ms_next:'Next milestone: {n} hours',ms_toGo:'{n} hours to go.',ms_noReset:"Milestones don't reset.",ms_list:'Milestones',ms_step:'{n} hours taught',ms_reached:'Reached',ms_inprog:'In progress',ms_more:'More milestones added over time.',ms_how:'How hours count',ms_h1:'Lessons you mark as attended count, using each booking\u2019s saved start and end time.',ms_h2:'A group lesson counts once towards hours, however many students join.',ms_h3:'No-shows and cancelled lessons don\u2019t count.',ms_h4:'Lessons count as soon as you mark attendance, including past ones.',ms_h5:'Milestones don\u2019t reset. Attendance corrections can change totals.',rec_title:'Your Teaching Record',rec_soon:'Shareable Teaching Records are being set up. Nothing is shared, and no action is needed yet.',rec_off:'Nothing is shared yet. Create a record to get a verification link and QR code you can share with schools or clients. Only you can turn this on, and you can turn it off anytime.',rec_create:'Create my Teaching Record',rec_created:'Record {id} created. Sharing is now on for its link.',rec_active:'Sharing is on: anyone with this link can verify the record. No login needed.',rec_view:'View & save as PDF',rec_copy:'Copy verification link',rec_copied:'Verification link copied.',rec_reissue:'Re-issue with current totals',rec_revoke:'Turn off sharing',rec_revokeAsk:'Turn off sharing for this record? Its verification link will stop working.',rec_revoked:'Sharing turned off. The link no longer works.',rec_none:'No attended lessons yet.',rec_wasRevoked:'sharing off',rec_wasSuperseded:'replaced by a newer record',n_milestone:'You reached the {m}-hour teaching milestone ({h} hours from lessons you marked attended).',ct_sub:'Teaching activity record',ct_title:'Teaching Record',ct_to:'This record is issued to',ct_head:'Scheduled hours for attended lessons: {h}',ct_line:'{l} lessons taught · teaching on BookMyClass since {d}',ct_ms:'milestones reached',ct_seal:'Platform seal',ct_issued:'Issued',ct_record:'Record',ct_issuer:'Issuing platform',ct_scan:'Scan or tap to verify',ct_verify:'Verify this record',ct_save:'Save as PDF / Print',ct_back:'Back',ct_fine:'This record shows scheduled lesson time for lessons marked attended in BookMyClass, drawn from the teacher\u2019s own booking records. It is a record of activity, not an accredited certificate, and BookMyClass does not independently verify that each lesson took place. No student names, contact details or earnings are included.',vf_title:'Teaching Record verification',vf_valid:'This record is current',vf_revoked:'The teacher turned off sharing for this record.',vf_superseded:'A newer record replaced this one.',vf_notfound:'No record with this ID.',vf_hours:'Scheduled hours (attended lessons)',vf_lessons:'Lessons taught',vf_issued:'Issued',vf_since:'Teaching since',vf_current:'View current record {id}',vf_confirm:'What this page confirms',vf_c1:'BookMyClass issued a record with this ID and these totals, drawn from the teacher\u2019s own booking records.',vf_c2:'It does not confirm that each lesson took place or how long it lasted. A Teaching Record is a record of activity, not an accredited certificate.',vf_c3:'No student names, contact details or earnings appear here.',vf_err:'Could not check this record right now. Try again later.'});
+Object.assign(T.ar,{tMe:'معالم التدريس',ms_err:'تعذّر تحميل إجماليات التدريس.',ms_setup:'إذا استمرت المشكلة، فتحديث قاعدة البيانات الخاص بمعالم التدريس غير مثبّت بعد. نفّذه في Supabase ثم أعد التحميل.',ms_hours:'ساعات التدريس',ms_lessons:'حصص مُدرَّسة',ms_unmarkedT:'بحاجة لتسجيل',ms_unmarked:'{n} حصص سابقة غير مسجّلة بعد. سجّل الحضور كي تُحتسب.',ms_ind:'{h} من هذه الساعات ({p}%) حجزها طلاب من حساباتهم الخاصة.',ms_next:'المعلم التالي: {n} ساعة',ms_toGo:'تبقّى {n} ساعة.',ms_noReset:'المعالم لا تُعاد تعيينها.',ms_list:'المعالم',ms_step:'{n} ساعة تدريس',ms_reached:'تم بلوغه',ms_inprog:'قيد التقدّم',ms_more:'تُضاف معالم أخرى مع الوقت.',ms_how:'كيف تُحتسب الساعات',ms_h1:'تُحتسب الحصص التي تسجّلها حضورًا، باستخدام وقت البدء والانتهاء المحفوظ لكل حجز.',ms_h2:'الحصة الجماعية تُحتسب مرة واحدة مهما بلغ عدد الطلاب.',ms_h3:'الغياب والحصص الملغاة لا تُحتسب.',ms_h4:'تُحتسب الحصص فور تسجيل الحضور، بما فيها السابقة.',ms_h5:'المعالم لا تُعاد تعيينها. تصحيحات الحضور قد تغيّر الإجماليات.',rec_title:'سجلّ التدريس',rec_soon:'سجلات التدريس القابلة للمشاركة قيد الإعداد. لا يُشارَك شيء، ولا يلزم أي إجراء الآن.',rec_off:'لا يُشارَك شيء بعد. أنشئ سجلًّا للحصول على رابط تحقّق ورمز QR يمكنك مشاركته مع المدارس أو العملاء. أنت فقط من يفعّل ذلك، ويمكنك إيقافه في أي وقت.',rec_create:'إنشاء سجلّ التدريس',rec_created:'تم إنشاء السجل {id}. المشاركة مفعّلة الآن لرابطه.',rec_active:'المشاركة مفعّلة: أي شخص لديه هذا الرابط يمكنه التحقّق من السجل دون تسجيل دخول.',rec_view:'عرض وحفظ PDF',rec_copy:'نسخ رابط التحقّق',rec_copied:'تم نسخ رابط التحقّق.',rec_reissue:'إعادة إصدار بالإجماليات الحالية',rec_revoke:'إيقاف المشاركة',rec_revokeAsk:'إيقاف مشاركة هذا السجل؟ سيتوقف رابط التحقّق عن العمل.',rec_revoked:'تم إيقاف المشاركة. الرابط لم يعد يعمل.',rec_none:'لا توجد حصص حضور بعد.',rec_wasRevoked:'المشاركة متوقفة',rec_wasSuperseded:'استُبدل بسجل أحدث',n_milestone:'بلغت معلم {m} ساعة تدريس ({h} ساعة من الحصص التي سجّلت حضورها).',ct_sub:'سجل نشاط تدريس',ct_title:'سجلّ تدريس',ct_to:'يُمنح هذا السجل إلى',ct_head:'الساعات المجدولة للحصص المحضورة: {h}',ct_line:'{l} حصة مُدرَّسة · يدرّس على BookMyClass منذ {d}',ct_ms:'المعالم المُحقَّقة',ct_seal:'ختم المنصة',ct_issued:'تاريخ الإصدار',ct_record:'السجل',ct_issuer:'الجهة المُصدِرة',ct_scan:'امسح أو اضغط للتحقّق',ct_verify:'التحقّق من هذا السجل',ct_save:'حفظ PDF / طباعة',ct_back:'رجوع',ct_fine:'يعرض هذا السجل الوقت المجدول للحصص المسجّلة حضورًا في BookMyClass، المأخوذ من سجلات حجوزات المعلم نفسه. إنه سجل نشاط وليس شهادة معتمدة، ولا يتحقق BookMyClass بشكل مستقل من انعقاد كل حصة. لا تتضمن أسماء الطلاب أو بياناتهم أو الأرباح.',vf_title:'التحقّق من سجلّ تدريس',vf_valid:'هذا السجل سارٍ',vf_revoked:'أوقف المعلم مشاركة هذا السجل.',vf_superseded:'استُبدل هذا السجل بسجل أحدث.',vf_notfound:'لا يوجد سجل بهذا الرقم.',vf_hours:'ساعات مجدولة (حصص محضورة)',vf_lessons:'حصص مُدرَّسة',vf_issued:'الإصدار',vf_since:'يدرّس منذ',vf_current:'عرض السجل الحالي {id}',vf_confirm:'ما الذي تؤكده هذه الصفحة',vf_c1:'أصدر BookMyClass سجلًّا بهذا الرقم وهذه الإجماليات، المأخوذة من سجلات حجوزات المعلم نفسه.',vf_c2:'لا يؤكد انعقاد كل حصة فعليًّا أو مدتها. سجل التدريس سجل نشاط وليس شهادة معتمدة.',vf_c3:'لا تظهر أسماء الطلاب أو بياناتهم أو الأرباح هنا.',vf_err:'تعذّر التحقّق من هذا السجل الآن. حاول لاحقًا.'});
+
 function statsCard(){
   if(!S.me||!S.me.teacher) return '';
   if(!S.tstats){ if(!S.tstatsLoading){S.tstatsLoading=true; sb.rpc('get_teacher_stats').then(({data})=>{S.tstatsLoading=false;S.tstats=data||{};render()})} return ''; }
   const x=S.tstats;
   return '<div class="card"><h2>'+tr('tMe')+'</h2><div class="rw-stats">'+[[x.attended,'r_sAttended'],[x.no_shows,'r_sNoShow'],[x.upcoming,'r_sUpcoming'],[x.students,'r_sStudents']].map(([n,k])=>'<div><b>'+(n||0)+'</b><small>'+tr(k)+'</small></div>').join('')+'</div></div>';
 }
-function tabMe(){return flashHtml()+statsCard()+rewardsCard()}
+function tabMe(){return flashHtml()+milestonesTab()}
 Object.assign(T.en,{wn_title:'What’s new',wn_sub:'A few updates since you last looked.',wn_1:'Stats tab',wn_1d:'See your lessons week by week with simple charts.',wn_2:'History tab',wn_2d:'Every past lesson in one place, with its status.',wn_3:'Shared lessons per email',wn_3d:'Up to 3 students can share one balance.',wn_4:'Clearer bell and ☰ menu',wn_4d:'Bigger, easier to tap, with a count.',wn_ok:'Got it',wn_x:'Close'});
 Object.assign(T.ar,{wn_title:'الجديد',wn_sub:'بعض التحديثات منذ زيارتك الأخيرة.',wn_1:'تبويب الإحصاءات',wn_1d:'شاهد حصصك أسبوعاً بأسبوع برسوم بسيطة.',wn_2:'تبويب السجل',wn_2d:'كل الحصص السابقة في مكان واحد مع حالتها.',wn_3:'رصيد مشترك لكل بريد',wn_3d:'حتى 3 طلاب يشتركون في رصيد واحد.',wn_4:'جرس أوضح وقائمة ☰',wn_4d:'أكبر وأسهل في اللمس مع عدّاد.',wn_ok:'فهمت',wn_x:'إغلاق'});
 Object.assign(T.en,{pay_title:'Payments',pay_price:'Default price per lesson',pay_cur:'Currency',pay_priceHint:'Used for new students. Each student can have their own price and currency. Students never see any of it.',pay_stPrice:'Price',pay_termsSaved:'Saved',pay_saved:'Payment settings saved',pay_err:'Enter a price between 0 and 100000',pay_label:'Pays',pay_after:'After the lesson',pay_before:'Before (lesson balance)',pay_remembered:'Remembered for this student. You can change it anytime.',pay_ask:'How will {s} pay?',pay_set:'Saved: {m}',pay_tA:'Pays after',pay_tB:'Prepaid',cr_amount:'Amount paid (optional)',pay_card:'How this student pays'});
@@ -1267,6 +1438,7 @@ async function payAfterBooking(bid,mode,tp){
 function notifWhen(iso){return iso?new Date(iso).toLocaleString(loc(),{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:S.me&&S.me.teacher?S.me.teacher.timezone:undefined}):''}
 function notifText(n){
   const d=n.data||{}, f=(k)=>tr(k).replace('{s}',d.student_name||'').replace('{w}',notifWhen(d.starts_at)).replace('{a}',d.actor_name||tr('n_someone')).replace('{c}',(d.changes||[]).map(c=>tr('n_ch_'+c)).join(', '));
+  if(n.kind==='milestone_reached') return tr('n_milestone').replace('{m}',d.milestone||'').replace('{h}',Math.round((d.hours||0)*10)/10);
   return n.kind==='booking_new'?f(d.series?'n_newSeries':'n_new'):n.kind==='booking_cancelled'?f('n_cancelled'):f('n_changed');
 }
 function timeAgo(iso){
@@ -1383,7 +1555,7 @@ async function markAttMenu(id,st){
   const cur=allBk().find(x=>x.id===id); if(cur&&cur.attendance===st) st=null;
   await runMutation(
     ()=>sb.rpc('mark_attendance',{p_booking:id,p_status:st}).then(r=>r.error),
-    async()=>{loadPast(true); refreshTstats(); refreshTimetable();},
+    async()=>{loadPast(true); refreshTstats(); refreshTimetable(); if(st==='attended') checkMilestone(true);},
     st===null?tr('r_markedNone'):st==='attended'?tr('r_markedAtt'):st==='teacher_cancelled'?tr('r_markedTC'):tr('r_markedNo'));
 }
   function syncContext(){
@@ -2908,6 +3080,7 @@ function render(){
   $('#sub').textContent = S.slug ? '' : dash ? (S.me.teacher?S.me.teacher.display_name:tr('tAdmin')) : isStud ? '' : tr('sub');
   if(SB_KEY.startsWith('PASTE')){A.innerHTML='<div class="card err">'+tr('cfg')+'</div>';return}
   if(!S.ready){A.innerHTML='<div class="card mut">…</div>';return}
+  if(S.verify){A.innerHTML=viewVerify(); A.className=''; watchWeekFit(); renderModal(); updateBadges(); document.title=tr('vf_title')+' · BookMyClass'; return}
   A.innerHTML = S.slug ? viewBook()
     : !S.user ? viewLanding()
     : !S.me ? '<div class="card mut">…</div>'
@@ -2930,6 +3103,7 @@ async function init(){
   const q=new URLSearchParams(location.search), m=location.pathname.match(/^\/t\/([a-z0-9-]+)/i);
   let slug=((q.get('t')||(m&&m[1])||'')+'').toLowerCase()||null;
   const inv=q.get('invite'); if(inv) ls.set('invite',inv.toUpperCase().replace(/[^A-Z0-9]/g,''));
+  const rec=q.get('record'); if(rec) S.verify=rec.toUpperCase().replace(/[^A-Z0-9-]/g,'');
   const _ig=+(ls.get('inviteGo')||0); ls.del('inviteGo');
   S.inviteNow=!!inv||(_ig>0&&Date.now()-_ig<15*60000&&hasInvite());
   const {data:{session}}=await sb.auth.getSession(); S.user=session?.user||null;
