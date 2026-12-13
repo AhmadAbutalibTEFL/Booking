@@ -1,0 +1,4 @@
+{
+  "en": "    msSubject: \"You reached a teaching milestone — BookMyClass\",\n    msHeading: \"Milestone reached\",\n    msIntro: (m,h)=>`You reached the ${m}-hour teaching milestone: ${h} scheduled hours across lessons you marked attended.`,\n    msNote: \"Milestones are based on lessons you marked attended. They never reset.\",\n    msCta: \"Open my milestones\"",
+  "ar": "    msSubject: \"بلغت معلمًا في التدريس — BookMyClass\",\n    msHeading: \"تم بلوغ معلم\",\n    msIntro: (m,h)=>`بلغت معلم ${m} ساعة تدريس: ${h} ساعة مجدولة عبر الحصص التي سجّلت حضورها.`,\n    msNote: \"تُحتسب المعالم من الحصص التي سجّلت حضورها، ولا تُعاد تعيينها أبدًا.\",\n    msCta: \"فتح معالمي\""
+}
