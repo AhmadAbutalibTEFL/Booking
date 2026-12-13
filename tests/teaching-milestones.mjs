@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const db = new PGlite();
 const uid = n => '00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const [teacher,student,admin,other,guest,deletedAdmin]=[1,2,3,4,5,6].map(uid);
+const [teacher,student,admin,other,guest,deletedAdmin,extreme]=[1,2,3,4,5,6,7].map(uid);
 const exec = q => db.exec(q);
 const row = async(q,params) => (await db.query(q,params)).rows[0];
 const user = async(id, role='authenticated') => {
@@ -38,8 +38,8 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 insert into public.profiles values
  ('${teacher}','Teacher Account','teacher',null),('${student}','Student Account','student',null),('${admin}','Admin','admin',null),
- ('${other}','Other Teacher','teacher',null),('${guest}','Guest Account','student',null),('${deletedAdmin}','Deleted Admin','admin',now());
-insert into public.teachers values ('${teacher}','Synthetic Teacher'),('${other}','Other Teacher');
+ ('${other}','Other Teacher','teacher',null),('${extreme}','Extreme Fixture','teacher',null),('${guest}','Guest Account','student',null),('${deletedAdmin}','Deleted Admin','admin',now());
+insert into public.teachers values ('${teacher}','Synthetic Teacher'),('${other}','Other Teacher'),('${extreme}','Extreme Fixture');
 insert into public.notifications(user_id,kind) values ('${teacher}','booking_new');`);
 await exec(read('supabase/migrations/20261125130000_teacher_cancelled_attendance.sql'));
 const add = async (n, who, booker, starts, hrs, attendance, source='self', from=null, status='confirmed') =>
@@ -54,7 +54,7 @@ await add(106,teacher,null,'-7 days',4,'teacher_cancelled');
 await add(107,teacher,null,'-7 days',4,'attended','self',null,'cancelled');
 await add(108,other,student,'-12 days',27,'attended');
 await add(109,other,student,'-11 days',1,null);
-for (const n of [110,111,112,113,114,115]) await add(n,teacher,n===114?student:teacher,`${n-116} days`,0.5,null,'teacher',n===114?teacher:null);
+for (const n of [110,111,112,113,114,115]) await add(n,teacher,n%2===0?student:guest,`${n-116} days`,0.5,null,'teacher',teacher);
 await add(116,teacher,null,'-2 days -6 hours',0.5,null);
 await exec(read('supabase/manual/teaching-milestones/20261212010000_teaching_milestones.sql'));
 const count = async(kind) => Number((await row('select count(*) from public.notifications where kind=$1',[kind])).count);
@@ -106,17 +106,47 @@ assert.equal(original.lessons,3);
 await user(teacher);
 for (const n of [110,111,112,113]) await mark(n);
 assert.equal((await totals()).lessons,7);
-await owner();
-assert.equal(await count('teaching_review'),0,'under threshold');
-await user(teacher);
 await mark(114); await mark(115); await mark(114,'no_show'); await mark(114);
-assert.equal(await count('teaching_review'),0,'not visible to teacher');
+await owner();
+assert.equal(await count('teaching_review'),0,'ordinary week of teacher-made bookings for real linked students');
+
+// Anchor these fixtures to full UTC dates so the days cannot shift at midnight.
+const utcDate = async days => (await row(`select to_char((now() at time zone 'UTC')::date-$1::int,'YYYY-MM-DD') d`,[days])).d;
+const d1=await utcDate(4), d2=await utcDate(3), d3=await utcDate(2), dOld=await utcDate(9);
+async function fixed(n, date, hours, duration, source='teacher', booker=extreme, from=null, status='confirmed') {
+  await db.query(`insert into public.bookings(id,teacher_id,booker_id,starts_at,ends_at,booking_source,linked_from_booker,status)
+    values($1,$2,$3,$4::date::timestamp at time zone 'UTC'+$5::numeric*interval '1 hour',
+      $4::date::timestamp at time zone 'UTC'+($5::numeric+$6::numeric)*interval '1 hour',$7,$8,$9)`,
+    [uid(n),extreme,booker,date,hours,duration,source,from,status]);
+}
+for (let i=0;i<7;i++) {
+  await fixed(200+i,d1,5+i*2,2);
+  await fixed(220+i,d2,5+i*2,2,i===6?'self':'teacher',i===6?student:extreme,i===6?extreme:null);
+  await fixed(240+i,d3,5+i*2,2);
+  await fixed(260+i,dOld,5+i*2,2);
+}
+await fixed(210,d2,8,2,'teacher',guest,extreme); // duplicate/group overlap, not 2 new hours
+await fixed(211,d2,17,2,'self',student); // independently booked, not part of the signal
+await fixed(212,d2,19,2,'teacher',extreme,null,'cancelled');
+await fixed(213,d2,21,2);
+await user(extreme);
+for (let i=0;i<7;i++) { await mark(260+i); await mark(200+i); }
+for (let i=0;i<6;i++) await mark(220+i);
+await mark(210); await mark(211); await assert.rejects(mark(212),/booking is not active/); await mark(213,'no_show');
+await owner();
+assert.equal(await count('teaching_review'),0,'one long day plus old, overlapping, independent, cancelled and no-show rows do not hit the threshold');
+await user(extreme);
+await mark(226); // originally teacher-made even after it was linked to a student
+for(let i=0;i<7;i++) await mark(240+i);
+await mark(226,'no_show'); await mark(226);
+assert.equal(await count('teaching_review'),0,'not visible to flagged teacher');
+await user(teacher); assert.equal(await count('teaching_review'),0,'not visible to another teacher');
 await user(student); assert.equal(await count('teaching_review'),0,'not visible to student');
 await user(deletedAdmin); assert.equal(await count('teaching_review'),0,'not addressed to deleted admins');
 await user(admin);
-assert.equal(await count('teaching_review'),1,'one private review in the same seven-day window');
+assert.equal(await count('teaching_review'),1,'at most one private review through a third long day and corrections');
 assert.deepEqual((await row(`select data from public.notifications where kind='teaching_review'`)).data,
- {teacher_id:teacher,teacher_name:'Synthetic Teacher',count:5});
+ {teacher_id:extreme,teacher_name:'Extreme Fixture',utc_days:[d1,d2]});
 await owner();
 await db.query(`update public.profiles set role='teacher' where id=$1`,[admin]);
 await user(admin); assert.equal(await count('teaching_review'),0,'hidden if an admin is demoted');
@@ -144,7 +174,7 @@ await owner();
 const milestone=(await row(`select id from public.notifications where kind='milestone_reached'`)).id;
 const flagged=(await row(`select id from public.notifications where kind='teaching_review'`)).id;
 assert.equal(await count('booking_new'),1);
-assert.equal(Number((await row('select count(*) from public.reward_events where user_id=$1 and kind=$2',[student,'attended'])).count),5);
+assert.equal(Number((await row('select count(*) from public.reward_events where user_id=$1 and kind=$2',[student,'attended'])).count),9);
 await user(null,'service_role');
 assert.equal((await row('select public.claim_teaching_milestone_email($1) v',[flagged])).v,false);
 assert.equal((await row('select public.claim_teaching_milestone_email($1) v',[milestone])).v,true);

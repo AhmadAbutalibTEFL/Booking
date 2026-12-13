@@ -70,7 +70,7 @@ create function public._bmc_on_teaching_attendance() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_tot jsonb; v_seconds numeric; v_last integer; v_reached integer; v_m integer;
-  v_last_review timestamptz; v_count integer;
+  v_last_review timestamptz; v_review_days text[];
 begin
   -- Serialize milestone and review decisions per teacher, including simultaneous tabs.
   perform pg_advisory_xact_lock(hashtextextended('bmc-attendance:' || new.teacher_id::text, 0));
@@ -96,20 +96,38 @@ begin
     update public.teaching_milestone_state set last_milestone=v_reached where teacher_id=new.teacher_id;
   end if;
 
-  -- A review signal, not proof: 5 distinct recent slots created by the teacher
-  -- and marked attended. A teacher can legitimately book for their own students.
-  -- Track original provenance even when the booking is later linked to a student.
+  -- A deliberately narrow review signal, not proof. Booking on a student's
+  -- behalf is normal. Flag only extreme scheduled volume on two separate UTC
+  -- days. Exclude time that has not elapsed and merge all overlapping windows
+  -- so duplicate/group slots cannot manufacture hours for this check.
   if (new.booking_source='teacher' or new.booker_id=new.teacher_id or new.linked_from_booker=new.teacher_id)
-     and new.starts_at >= now()-interval '7 days'
-     and (v_last_review is null or v_last_review <= now()-interval '7 days') then
-    select count(distinct b.starts_at) into v_count from public.bookings b
+     and new.starts_at >= now()-interval '168 hours'
+     and (v_last_review is null or v_last_review <= now()-interval '168 hours') then
+    with days as (
+      select day_start from generate_series(
+        date_trunc('day',now()-interval '168 hours','UTC'),
+        date_trunc('day',now(),'UTC'),interval '24 hours') as day_start
+    ), recent as (
+      select greatest(b.starts_at,now()-interval '168 hours') as lo,
+             least(b.ends_at,now()) as hi
+      from public.bookings b
       where b.teacher_id=new.teacher_id and b.status='confirmed' and b.attendance='attended'
-        and b.starts_at between now()-interval '7 days' and now()
-        and (b.booking_source='teacher' or b.booker_id=b.teacher_id or b.linked_from_booker=b.teacher_id);
-    if v_count >= 5 then
+        and b.starts_at between now()-interval '168 hours' and now()
+        and (b.booking_source='teacher' or b.booker_id=b.teacher_id or b.linked_from_booker=b.teacher_id)
+    ), coverage as (
+      select day_start, range_agg(tstzrange(greatest(lo,day_start),least(hi,day_start+interval '24 hours'),'[)')) as spans
+      from days join recent on greatest(lo,day_start)<least(hi,day_start+interval '24 hours')
+      group by day_start
+    ), extreme_days as (
+      select day_start from coverage cross join lateral unnest(spans) as span
+      group by day_start having sum(upper(span)-lower(span)) >= interval '14 hours'
+    )
+    select array_agg(to_char(day_start at time zone 'UTC','YYYY-MM-DD') order by day_start)
+      into v_review_days from extreme_days;
+    if cardinality(v_review_days) >= 2 then
       insert into public.notifications(user_id,kind,data)
         select p.id,'teaching_review',jsonb_build_object('teacher_id',t.id,
-          'teacher_name',coalesce(nullif(btrim(t.display_name),''),'Teacher'),'count',v_count)
+          'teacher_name',coalesce(nullif(btrim(t.display_name),''),'Teacher'),'utc_days',v_review_days)
         from public.profiles p join public.teachers t on t.id=new.teacher_id
         where p.role='admin' and p.deleted_at is null;
       if found then
