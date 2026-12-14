@@ -93,22 +93,42 @@ assert.equal(a.active_seconds,195,'45-day-old row excluded; total counts each mi
 assert.equal(a.by_platform.bookmyclass,165); assert.equal(a.by_platform.passmyenglish,30);
 assert.ok(a.last_sign_in && a.last_seen); assert.equal(b.last_seen,null); assert.equal(b.active_seconds,0); assert.equal(b.last_sign_in,null);
 
-// Sign-ins: counted only from the server's sign-in time, only for teachers, only while on, and not on other updates.
+// Sign-ins: captured when the teacher's app opens (heartbeat with 0 seconds), from the server's own sign-in time.
+// No trigger on the auth tables, so a counter failure can never block a login.
 await owner();
 await exec(`insert into auth.users values ('${student}', null), ('${admin}', null)`);
 const cnt=async()=> (await one('select count(*)::int c from public.teacher_signins')).c;
-assert.equal(await cnt(),0,'nothing recorded before any sign-in while on');
-await exec(`update auth.users set last_sign_in_at = now() where id='${teacher}'`); assert.equal(await cnt(),1,'a real sign-in counts');
-await exec(`update auth.users set last_sign_in_at = last_sign_in_at where id='${teacher}'`); assert.equal(await cnt(),1,'unchanged value (e.g. token refresh touching the row) does not count');
-await exec(`update auth.users set last_sign_in_at = now()-interval '1 day' where id='${teacher}'`); assert.equal(await cnt(),1,'an older value does not count');
-await exec(`update auth.users set last_sign_in_at = now() where id='${student}'`); assert.equal(await cnt(),1,'students are not recorded');
-await exec(`update auth.users set last_sign_in_at = now()+interval '1 minute' where id='${teacher2}'`); assert.equal(await cnt(),2,'first sign-in of another teacher');
+const open0=async(id)=>{ await as(id); const r=(await one(`select public.teacher_heartbeat('bookmyclass',0) r`)).r; await owner(); return r; };
+assert.equal(await cnt(),0);
+await exec(`update public.teacher_activity_settings set first_enabled_at = now()-interval '1 hour'`);
+await exec(`update auth.users set last_sign_in_at = now()-interval '2 hours' where id='${teacher}'`);
+assert.equal(await open0(teacher),true); assert.equal(await cnt(),0,'a sign-in from before tracking started is not stored');
+await exec(`update auth.users set last_sign_in_at = now() where id='${teacher}'`);
+assert.equal(await open0(teacher),true); assert.equal(await cnt(),1,'a real sign-in counts when the app opens');
+await open0(teacher); await open0(teacher); assert.equal(await cnt(),1,'opening the app again (or another tab, or a refresh) is not a new sign-in');
+await exec(`update auth.users set last_sign_in_at = now()+interval '1 minute' where id='${teacher}'`);
+await open0(teacher); assert.equal(await cnt(),2,'a new sign-in is a new count');
+await exec(`update auth.users set last_sign_in_at = now() where id='${student}'`);
+assert.equal(await open0(student),false); assert.equal(await cnt(),2,'students are not recorded');
+r = await one(`select count(*)::int c from public.teacher_activity_daily where teacher_id=$1 and platform='any' and day=(now() at time zone 'utc')::date`,[teacher]); assert.ok(r.c>=0);
 await as(admin); const d2=(await one('select public.admin_teacher_activity(30) d')).d;
-assert.equal(d2.teachers.find(t=>t.id===teacher).signins,1); assert.equal(d2.teachers.find(t=>t.id===teacher2).signins,1); assert.ok(d2.started_at,'tracking start time is reported');
-await owner(); await exec(`delete from public.teacher_signins where teacher_id='${teacher2}'`);
+assert.equal(d2.teachers.find(t=>t.id===teacher).signins,2); assert.equal(d2.teachers.find(t=>t.id===teacher2).signins,0); assert.ok(d2.started_at,'tracking start time is reported');
+// Retention: rows older than 400 days are removed when the teacher's app opens.
+await owner();
+await exec(`insert into public.teacher_activity_daily(teacher_id,day,platform,active_seconds) values ('${teacher}', (now() at time zone 'utc')::date - 500,'any',60)`);
+await exec(`insert into public.teacher_signins(teacher_id,signed_in_at) values ('${teacher}', now()-interval '500 days')`);
+await open0(teacher);
+assert.equal((await one(`select count(*)::int c from public.teacher_activity_daily where day < (now() at time zone 'utc')::date - 400`)).c,0,'old activity removed');
+assert.equal((await one(`select count(*)::int c from public.teacher_signins where signed_in_at < now()-interval '400 days'`)).c,0,'old sign-ins removed');
+// Admin can clear everything; nobody else can.
+await as(teacher); await fails(`select public.admin_clear_teacher_activity()`,/admin access required/);
+await as(admin); await one('select public.admin_clear_teacher_activity()');
+await owner(); assert.equal((await one('select count(*)::int c from public.teacher_activity_daily')).c+(await cnt()),0,'clear removes all data');
+await exec(`update auth.users set last_sign_in_at = now()+interval '2 minutes' where id='${teacher}'`);
+await as(admin);
 
 // Switching off stops recording again.
 assert.equal((await one('select public.admin_set_teacher_activity(false) r')).r,false);
-await owner(); await exec(`update auth.users set last_sign_in_at = now()+interval '2 minutes' where id='${teacher}'`); assert.equal(await cnt(),1,'sign-ins are not recorded while tracking is off'); await as(teacher);
+await owner(); await exec(`update auth.users set last_sign_in_at = now()+interval '3 minutes' where id='${teacher}'`); await as(teacher); await one(`select public.teacher_heartbeat('bookmyclass',0)`); await owner(); assert.equal(await cnt(),0,'sign-ins are not recorded while tracking is off'); await as(teacher);
 await as(teacher); assert.equal((await one(`select public.teacher_heartbeat('bookmyclass',60) r`)).r,false);
 console.log('teacher activity: all checks passed');

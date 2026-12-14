@@ -74,7 +74,9 @@ try{
     const state={hbFalse:false};
     const {context,page}=await newPage('teacher',state,{viewport:{width:1320,height:950}});
     await page.clock.install(); await page.goto(url); await page.locator('#bmcSplash').waitFor({state:'detached'});
-    const hb=()=>page.evaluate(()=>window.__calls.filter(c=>c[0]==='teacher_heartbeat').map(c=>c[1]));
+    const hb=()=>page.evaluate(()=>window.__calls.filter(c=>c[0]==='teacher_heartbeat'&&c[1].p_seconds>0).map(c=>c[1]));
+    const opens=()=>page.evaluate(()=>window.__calls.filter(c=>c[0]==='teacher_heartbeat'&&c[1].p_seconds===0).length);
+    assert.equal(await opens(),1,'one app-open call (captures a real sign-in once)');
     await page.mouse.move(100,100); await page.clock.runFor(61000);
     let c=await hb(); assert.equal(c.length,1); assert.equal(c[0].p_platform,'bookmyclass'); assert.ok(c[0].p_seconds>=55&&c[0].p_seconds<=60,'active minute '+c[0].p_seconds);
     await page.clock.runFor(180000); c=await hb();
@@ -87,7 +89,7 @@ try{
     const {context,page}=await newPage('teacher',{hbFalse:true},{viewport:{width:1320,height:950}});
     await page.clock.install(); await page.goto(url); await page.locator('#bmcSplash').waitFor({state:'detached'});
     await page.mouse.move(100,100); await page.clock.runFor(61000); await page.mouse.move(200,200); await page.clock.runFor(200000);
-    assert.equal((await page.evaluate(()=>window.__calls.filter(c=>c[0]==='teacher_heartbeat').length)),1,'stops after tracking is off');
+    assert.equal((await page.evaluate(()=>window.__calls.filter(c=>c[0]==='teacher_heartbeat').length)),1,'only the app-open call is made, then it stops when tracking is off');
     await context.close();
   }
   {

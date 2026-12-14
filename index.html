@@ -2825,6 +2825,7 @@ function taSync(){
   if(!(S.user&&S.me&&S.me.teacher)){taStop();return}
   if(TA.timer||TA.stopped) return;
   TA.lastInput=Date.now();
+  try{Promise.resolve(sb.rpc('teacher_heartbeat',{p_platform:'bookmyclass',p_seconds:0})).then(r=>{if(r&&r.data===false){TA.stopped=true;taStop()}}).catch(()=>{})}catch(_){}
   if(!TA.wired){TA.wired=true;['pointerdown','keydown','touchstart','scroll','mousemove'].forEach(e=>addEventListener(e,()=>{TA.lastInput=Date.now()},{passive:true,capture:true}))}
   TA.timer=setInterval(async()=>{
     if(document.visibilityState==='visible'&&Date.now()-TA.lastInput<120000) TA.acc+=5;

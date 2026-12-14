@@ -30,31 +30,20 @@ revoke all on public.teacher_activity_settings from anon, authenticated;
 revoke all on public.teacher_activity_daily from anon, authenticated;
 -- No policies: only the functions below can read or write.
 
--- Real sign-ins, going forward only. Supabase changes auth.users.last_sign_in_at when someone signs in
--- (Google sign-in), not when a session quietly refreshes its token and not when another tab reuses the session.
--- One site's session is not shared with the other site (different addresses), so each site's own sign-in counts once.
+-- Real sign-ins, going forward only. NO trigger on Supabase's auth tables (a failing trigger there could block login).
+-- Instead, when a teacher's app opens it calls teacher_heartbeat(platform, 0). That reads Supabase's own
+-- last_sign_in_at for the caller and stores it once (unique per teacher and time). Supabase changes
+-- last_sign_in_at only when someone signs in, not on a quiet token refresh and not when another tab reuses the session.
+-- Only sign-ins at or after the moment tracking was first switched on are stored.
 create table if not exists public.teacher_signins(
   id bigint generated always as identity primary key,
   teacher_id uuid not null references public.teachers(id) on delete cascade,
-  signed_in_at timestamptz not null
+  signed_in_at timestamptz not null,
+  unique (teacher_id, signed_in_at)
 );
 create index if not exists teacher_signins_idx on public.teacher_signins(teacher_id, signed_in_at desc);
 alter table public.teacher_signins enable row level security;
 revoke all on public.teacher_signins from anon, authenticated;
-
-create or replace function public.teacher_signin_capture()
-returns trigger language plpgsql security definer set search_path = public, pg_temp
-as $$ begin
-  if new.last_sign_in_at is not null and (old.last_sign_in_at is null or new.last_sign_in_at > old.last_sign_in_at)
-     and coalesce((select enabled from public.teacher_activity_settings where id), false)
-     and exists (select 1 from public.teachers where id = new.id) then
-    insert into public.teacher_signins(teacher_id, signed_in_at) values (new.id, new.last_sign_in_at);
-  end if;
-  return new;
-end $$;
-drop trigger if exists teacher_signin_capture on auth.users;
-create trigger teacher_signin_capture after update of last_sign_in_at on auth.users
-  for each row execute function public.teacher_signin_capture();
 
 -- Teacher page-open signal. Returns true only when it was recorded.
 -- p_seconds = seconds the teacher was really active since the last signal (page visible and used).
@@ -63,12 +52,23 @@ create or replace function public.teacher_heartbeat(p_platform text, p_seconds i
 returns boolean
 language plpgsql security definer set search_path = public, pg_temp
 as $$
-declare v_uid uuid := auth.uid(); v_s integer := least(greatest(coalesce(p_seconds,0),0),60);
+declare v_uid uuid := auth.uid(); v_s integer := least(greatest(coalesce(p_seconds,0),0),60); v_ls timestamptz; v_first timestamptz;
 begin
   if v_uid is null then return false; end if;
   if p_platform is null or p_platform not in ('bookmyclass','passmyenglish','classroom') then return false; end if;
   if not coalesce((select enabled from public.teacher_activity_settings where id), false) then return false; end if;
   if not exists (select 1 from public.teachers where id = v_uid) then return false; end if;
+  if v_s <= 0 then
+    -- App-open call: store this teacher's latest real sign-in (once) and apply retention. No activity is counted.
+    select first_enabled_at into v_first from public.teacher_activity_settings where id;
+    select u.last_sign_in_at into v_ls from auth.users u where u.id = v_uid;
+    if v_ls is not null and v_first is not null and v_ls >= v_first then
+      insert into public.teacher_signins(teacher_id, signed_in_at) values (v_uid, v_ls) on conflict do nothing;
+    end if;
+    delete from public.teacher_activity_daily where teacher_id = v_uid and day < (now() at time zone 'utc')::date - 400;
+    delete from public.teacher_signins where teacher_id = v_uid and signed_in_at < now() - interval '400 days';
+    return true;
+  end if;
   insert into public.teacher_activity_daily as a(teacher_id, day, platform, active_seconds)
   values (v_uid, (now() at time zone 'utc')::date, p_platform, v_s)
   on conflict (teacher_id, day, platform) do update
@@ -103,6 +103,17 @@ as $$ begin
   return coalesce(p_enabled,false);
 end $$;
 
+-- Admin: delete all collected teacher activity (keeps the on/off switch as it is).
+create or replace function public.admin_clear_teacher_activity()
+returns boolean language plpgsql security definer set search_path = public, pg_temp
+as $$ begin
+  if auth.uid() is null then raise exception 'login required'; end if;
+  if not public.is_admin() then raise exception 'admin access required'; end if;
+  delete from public.teacher_activity_daily; delete from public.teacher_signins;
+  insert into public.admin_audit_log(admin_id, action, target, detail) values (auth.uid(), 'teacher_activity_cleared', auth.uid(), null);
+  return true;
+end $$;
+
 -- Admin: the dashboard. Sign-ins are Supabase's own "last sign-in" and are separate from use.
 create or replace function public.admin_teacher_activity(p_days integer default 30)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp
@@ -127,5 +138,5 @@ begin
       ) order by t.display_name) from public.teachers t), '[]'::jsonb));
 end $$;
 
-revoke all on function public.teacher_heartbeat(text,integer), public.admin_teacher_activity_enabled(), public.admin_set_teacher_activity(boolean), public.admin_teacher_activity(integer) from public, anon;
-grant execute on function public.teacher_heartbeat(text,integer), public.admin_teacher_activity_enabled(), public.admin_set_teacher_activity(boolean), public.admin_teacher_activity(integer) to authenticated;
+revoke all on function public.teacher_heartbeat(text,integer), public.admin_teacher_activity_enabled(), public.admin_set_teacher_activity(boolean), public.admin_teacher_activity(integer), public.admin_clear_teacher_activity() from public, anon;
+grant execute on function public.teacher_heartbeat(text,integer), public.admin_teacher_activity_enabled(), public.admin_set_teacher_activity(boolean), public.admin_teacher_activity(integer), public.admin_clear_teacher_activity() to authenticated;
