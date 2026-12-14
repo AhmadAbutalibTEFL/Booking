@@ -12,8 +12,8 @@ const errors=[];
 const iso=(m)=>new Date(Date.now()-m*60000).toISOString();
 const teacherRow={id:'t0',slug:'demo',display_name:'Demo Teacher',bio:'',photo_url:'',timezone:'Asia/Riyadh',meeting_url:'',whatsapp:'',min_notice_hours:2,is_active:true,on_the_spot_booking:false,show_on_leaderboard:true,allow_forever_booking:false,lesson_price:null,currency:'SAR',charge_noshow:false,clean_session_times:false,classroom_enabled:false};
 const sample=()=>({enabled:true,server_now:new Date().toISOString(),days:30,started_at:iso(60*24*9),teachers:[
- {id:'a',display_name:'Teacher A (sample)',is_active:true,last_sign_in:iso(60*24*3),last_seen:iso(1),days_used:21,active_seconds:111600,by_platform:{bookmyclass:72000,passmyenglish:28800,classroom:10800}},
- {id:'b',display_name:'Teacher B (sample)',is_active:true,last_sign_in:iso(60*24*1),last_seen:iso(60*5),days_used:12,active_seconds:46800,by_platform:{bookmyclass:46800}},
+ {id:'a',display_name:'Teacher A (sample)',is_active:true,last_sign_in:iso(60*24*3),last_seen:iso(1),signins:4,days_used:21,active_seconds:111600,by_platform:{bookmyclass:72000,passmyenglish:28800,classroom:10800}},
+ {id:'b',display_name:'Teacher B (sample)',is_active:true,last_sign_in:iso(60*24*1),last_seen:iso(60*5),signins:2,days_used:12,active_seconds:46800,by_platform:{bookmyclass:46800}},
  {id:'c',display_name:'Teacher C (sample)',is_active:true,last_sign_in:iso(60*24*20),last_seen:null,days_used:0,active_seconds:0,by_platform:{}}]});
 async function newPage(role,state,options){
   const context=await browser.newContext({...options,serviceWorkers:'block',colorScheme:'dark'});
@@ -59,7 +59,8 @@ try{
     await page.getByText('Teacher A (sample)').waitFor();
     const txt=await page.locator('#adminTeacherActivity').innerText();
     assert.match(txt,/Online now/); assert.match(txt,/Last online: Online now/); assert.match(txt,/Days used: 21 \/ 30/); assert.match(txt,/Active time: 31h 0m/);
-    assert.match(txt,/BookMyClass 20h 0m · PassMyEnglish 8h 0m · Classroom 3h 0m/);
+    assert.match(txt,/BookMyClass: 20h 0m\s+PassMyEnglish: 8h 0m\s+Classroom: 3h 0m/);
+    assert.match(txt,/Sign-ins: 4 · since /); assert.match(txt,/unknown, not zero/); assert.match(txt,/each minute once/);
     assert.match(txt,/No activity recorded yet/); assert.match(txt,/Last sign-in/);
     assert.ok((await page.evaluate(()=>window.__calls)).some(c=>c[0]==='admin_set_teacher_activity'&&c[1].p_enabled===true));
     await page.locator('#adminTeacherActivity').screenshot({path:`${dir}/admin-${form}-en.png`});

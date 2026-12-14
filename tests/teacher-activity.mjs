@@ -58,14 +58,30 @@ assert.equal(r.s,60,'first signal credits at most 60 and rapid repeats add about
 // Simulate a minute passing: next signal credits up to 60.
 await exec(`update public.teacher_activity_daily set last_seen = now()-interval '70 seconds'`);
 await as(teacher); await one(`select public.teacher_heartbeat('bookmyclass',45)`);
-await owner(); r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1`,[teacher]); assert.equal(r.s,105);
+await owner(); r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1 and platform='bookmyclass'`,[teacher]); assert.equal(r.s,105);
 // A closed laptop (long gap) credits only the seconds the page reported, max 60.
 await exec(`update public.teacher_activity_daily set last_seen = now()-interval '5 hours'`);
 await as(teacher); await one(`select public.teacher_heartbeat('bookmyclass',200)`);
-await owner(); r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1`,[teacher]); assert.equal(r.s,165);
+await owner(); r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1 and platform='bookmyclass'`,[teacher]); assert.equal(r.s,165);
+r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1 and platform='any'`,[teacher]); assert.equal(r.s,165,'total row matches when only one platform is used');
+// Overlap: a second platform pinging right after the first adds (almost) nothing to the total, but shows in its own platform row.
+await as(teacher); await one(`select public.teacher_heartbeat('passmyenglish',30)`); await one(`select public.teacher_heartbeat('classroom',30)`);
+await owner(); r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1 and platform='any'`,[teacher]); assert.ok(r.s<=165+30,'overlapping platforms do not stack in the total, got '+r.s);
+r = await one(`select sum(active_seconds)::int s from public.teacher_activity_daily where teacher_id=$1 and platform in ('passmyenglish','classroom')`,[teacher]); assert.equal(r.s,60,'platform rows still show each platform use');
+// Two tabs on the same platform at the same moment do not double count.
+await exec(`update public.teacher_activity_daily set last_seen = now()-interval '60 seconds' where teacher_id='${teacher}'`);
+await as(teacher); await one(`select public.teacher_heartbeat('bookmyclass',60)`); await one(`select public.teacher_heartbeat('bookmyclass',60)`); await one(`select public.teacher_heartbeat('bookmyclass',60)`);
+await owner(); r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1 and platform='bookmyclass'`,[teacher]); assert.equal(r.s,165+60,'three tabs in the same minute add one minute');
+r = await one(`select active_seconds s from public.teacher_activity_daily where teacher_id=$1 and platform='any'`,[teacher]); assert.ok(r.s<=165+30+60,'total also counts that minute once, got '+r.s);
+await exec(`delete from public.teacher_activity_daily where platform in ('passmyenglish','classroom')`);
+await exec(`update public.teacher_activity_daily set active_seconds=165 where platform in ('any','bookmyclass') and teacher_id='${teacher}'`);
+await exec(`update public.teacher_activity_daily set active_seconds=165 where platform='any'`);
+
 // Second platform + older day for 30-day window.
+await exec(`update public.teacher_activity_daily set last_seen = now()-interval '70 seconds' where teacher_id='${teacher}'`);
 await as(teacher); await one(`select public.teacher_heartbeat('passmyenglish',30)`);
 await owner();
+await exec(`insert into public.teacher_activity_daily(teacher_id,day,platform,active_seconds,first_seen,last_seen) values ('${teacher}', (now() at time zone 'utc')::date - 45,'any',9999, now()-interval '45 days', now()-interval '45 days')`);
 await exec(`insert into public.teacher_activity_daily(teacher_id,day,platform,active_seconds,first_seen,last_seen) values ('${teacher}', (now() at time zone 'utc')::date - 45,'bookmyclass',9999, now()-interval '45 days', now()-interval '45 days')`);
 
 // Admin dashboard output.
@@ -73,11 +89,26 @@ await as(admin);
 const d = (await one('select public.admin_teacher_activity(30) d')).d;
 assert.equal(d.enabled,true); assert.equal(d.teachers.length,2);
 const a = d.teachers.find(t=>t.id===teacher), b = d.teachers.find(t=>t.id===teacher2);
-assert.equal(a.active_seconds,195,'45-day-old row excluded'); assert.equal(a.days_used,1);
+assert.equal(a.active_seconds,195,'45-day-old row excluded; total counts each minute once'); assert.equal(a.days_used,1);
 assert.equal(a.by_platform.bookmyclass,165); assert.equal(a.by_platform.passmyenglish,30);
 assert.ok(a.last_sign_in && a.last_seen); assert.equal(b.last_seen,null); assert.equal(b.active_seconds,0); assert.equal(b.last_sign_in,null);
 
+// Sign-ins: counted only from the server's sign-in time, only for teachers, only while on, and not on other updates.
+await owner();
+await exec(`insert into auth.users values ('${student}', null), ('${admin}', null)`);
+const cnt=async()=> (await one('select count(*)::int c from public.teacher_signins')).c;
+assert.equal(await cnt(),0,'nothing recorded before any sign-in while on');
+await exec(`update auth.users set last_sign_in_at = now() where id='${teacher}'`); assert.equal(await cnt(),1,'a real sign-in counts');
+await exec(`update auth.users set last_sign_in_at = last_sign_in_at where id='${teacher}'`); assert.equal(await cnt(),1,'unchanged value (e.g. token refresh touching the row) does not count');
+await exec(`update auth.users set last_sign_in_at = now()-interval '1 day' where id='${teacher}'`); assert.equal(await cnt(),1,'an older value does not count');
+await exec(`update auth.users set last_sign_in_at = now() where id='${student}'`); assert.equal(await cnt(),1,'students are not recorded');
+await exec(`update auth.users set last_sign_in_at = now()+interval '1 minute' where id='${teacher2}'`); assert.equal(await cnt(),2,'first sign-in of another teacher');
+await as(admin); const d2=(await one('select public.admin_teacher_activity(30) d')).d;
+assert.equal(d2.teachers.find(t=>t.id===teacher).signins,1); assert.equal(d2.teachers.find(t=>t.id===teacher2).signins,1); assert.ok(d2.started_at,'tracking start time is reported');
+await owner(); await exec(`delete from public.teacher_signins where teacher_id='${teacher2}'`);
+
 // Switching off stops recording again.
 assert.equal((await one('select public.admin_set_teacher_activity(false) r')).r,false);
+await owner(); await exec(`update auth.users set last_sign_in_at = now()+interval '2 minutes' where id='${teacher}'`); assert.equal(await cnt(),1,'sign-ins are not recorded while tracking is off'); await as(teacher);
 await as(teacher); assert.equal((await one(`select public.teacher_heartbeat('bookmyclass',60) r`)).r,false);
 console.log('teacher activity: all checks passed');
