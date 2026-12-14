@@ -1832,6 +1832,7 @@ async function stopTeacherBooking(){if(history.state?.bmc&&history.state.teacher
 async function loadAdminOverview(){
   if(S.adminLoading||S.me?.role!=='admin') return; S.adminLoading=true; render();
   const [ov,au,co,us]=await Promise.all([sb.rpc('admin_platform_overview'),sb.rpc('admin_get_audit',{p_limit:15}),sb.rpc('admin_classroom_overview'),sb.functions.invoke('daily-room',{body:{usage:true}}).catch(()=>({error:true}))]);
+  const ta=await sb.rpc('admin_teacher_activity',{p_days:30}); S.taData=ta.error?{error:true}:ta.data;
   S.clsOv={}; (co.data||[]).forEach(x=>{S.clsOv[x.teacher_id]=x.balance}); S.clsUsage=(us&&!us.error&&us.data&&us.data.pool)?us.data:null;
   S.adminLoading=false; S.adminData=ov.error?{error:true}:ov.data; S.adminAudit=au.data||[]; render();
   if(S.tab==='admin'&&S.reviewTeacher) document.getElementById('adminTeacherDirectory')?.scrollIntoView({block:'start'});
@@ -2742,6 +2743,7 @@ function tabProfile(){
     +'<label class="ck"><input id="allowopen" type="checkbox"'+(t.allow_forever_booking?' checked':'')+'> '+tr('allowForever')+'</label><p class="mut">'+tr('allowForeverHint')+'</p>'
     +(('clean_session_times' in t)?'<label class="ck"><input id="cleant" type="checkbox"'+(t.clean_session_times?' checked':'')+'> '+tr('cleanTimes')+'</label><p class="mut">'+tr('cleanTimesHint')+'</p>':'')
     +fld(tr('slugL'),'<input id="ps" style="direction:ltr" value="'+esc(t.slug)+'"><p class="mut" style="margin:-4px 0 10px">'+tr('slugWarn')+'</p>')
+    +'<p class="mut">'+tr('ta_notice')+'</p>'
     +'<button class="btn" onclick="saveProfile()">'+tr('save')+'</button></div>'+payCard()+acctCard();
 }
 /* ---- classroom access (admin) ---- */
@@ -2781,6 +2783,62 @@ function clsAllocLine(){
   const o=S.clsOv||{}; let sum=0; Object.values(o).forEach(b=>{if(b.enabled&&!b.unlimited) sum+=Number(b.allowance||0)+Number(b.trial_left||0)});
   return '<div class="infw" style="margin-top:8px"><div class="row" style="flex-wrap:nowrap;justify-content:space-between;align-items:flex-start"><p class="mut" style="margin:0"><b>'+tr('cls_alloc')+':</b> '+sum.toLocaleString()+' '+tr('cls_pm')+' · '+tr('cls_allocNote')+'</p>'+info('clsAlloc','a')+'</div>'+clsNote('a')+'</div>';
 }
+/* ---- teacher activity (admin view + teacher page-open signal) ---- */
+Object.assign(T.en,{ta_title:'Teacher activity',ta_off:'Tracking is off. Nothing is being recorded.',ta_on:'Tracking is on',ta_since:'Counting since',ta_turnOn:'Turn on tracking',ta_turnOff:'Turn off tracking',ta_confirmOn:'Start recording when teachers are online? Only teachers are recorded: last online, days used and active time. Not students, not page content.',ta_last:'Last online',ta_now:'Online now',ta_never:'No activity recorded yet',ta_days:'Days used',ta_of:'of the last',ta_time:'Active time',ta_signin:'Last sign-in',ta_signinNote:'A teacher can stay signed in for weeks, so sign-in is not the same as use.',ta_none:'No teachers yet.',ta_err:'Could not load teacher activity.',ta_note:'Active time counts only while a page is open and in use. An idle tab does not count.',ta_pBMC:'BookMyClass',ta_pPME:'PassMyEnglish',ta_pCLS:'Classroom',ta_daysFmt:'{a} / {b}',ta_signins:'Sign-ins',ta_signinsSince:'since {d}',ta_signinsNote:'Sign-ins from before tracking started were not recorded, so they are unknown, not zero. Refreshing a session or opening another tab is not a sign-in.',ta_overlap:'Active time counts each minute once, even with several tabs or platforms open. The platform lines can overlap, so they may add up to more than the total.',ta_notice:'If the admin turns it on, the platform admin can see when you were last online, how many times you sign in, and how long you were active on BookMyClass, PassMyEnglish and the online classroom. It never includes students or what you do inside the pages.',ta_ago:'{n} ago',ta_h:'h',ta_m:'m',ta_d:'d'});
+Object.assign(T.ar,{ta_title:'نشاط المعلمين',ta_off:'التتبع متوقف. لا يتم تسجيل أي شيء.',ta_on:'التتبع يعمل',ta_since:'الحساب منذ',ta_turnOn:'تشغيل التتبع',ta_turnOff:'إيقاف التتبع',ta_confirmOn:'هل تبدأ تسجيل وقت تواجد المعلمين؟ يتم تسجيل المعلمين فقط: آخر ظهور وأيام الاستخدام والوقت النشط. لا الطلاب ولا محتوى الصفحات.',ta_last:'آخر ظهور',ta_now:'متصل الآن',ta_never:'لا يوجد نشاط مسجل بعد',ta_days:'أيام الاستخدام',ta_of:'من آخر',ta_time:'الوقت النشط',ta_signin:'آخر تسجيل دخول',ta_signinNote:'قد يبقى المعلم مسجلًا للدخول لأسابيع، لذا تسجيل الدخول لا يعني الاستخدام.',ta_none:'لا يوجد معلمون بعد.',ta_err:'تعذّر تحميل نشاط المعلمين.',ta_note:'يُحتسب الوقت النشط فقط عندما تكون الصفحة مفتوحة ومستخدمة. التبويب الخامل لا يُحتسب.',ta_pBMC:'BookMyClass',ta_pPME:'PassMyEnglish',ta_pCLS:'الفصل الإلكتروني',ta_daysFmt:'{a} من {b}',ta_signins:'مرات تسجيل الدخول',ta_signinsSince:'منذ {d}',ta_signinsNote:'مرات تسجيل الدخول قبل بدء التتبع لم تُسجَّل، لذا فهي غير معروفة وليست صفرًا. تحديث الجلسة أو فتح تبويب آخر لا يُعدّ تسجيل دخول.',ta_overlap:'يُحتسب الوقت النشط لكل دقيقة مرة واحدة حتى لو كانت عدة تبويبات أو منصات مفتوحة. قد تتداخل أسطر المنصات، لذلك قد يزيد مجموعها عن الإجمالي.',ta_notice:'إذا قام المشرف بتشغيله، يستطيع مشرف المنصة رؤية آخر ظهور لك وعدد مرات تسجيل دخولك ومدة نشاطك على BookMyClass وPassMyEnglish والفصل الإلكتروني. لا يشمل الطلاب ولا ما تفعله داخل الصفحات.',ta_ago:'منذ {n}',ta_h:' ساعة',ta_m:' دقيقة',ta_d:' يوم'});
+function taDur(sec){sec=Math.max(0,Math.round(sec||0));const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);return h?h+tr('ta_h')+' '+m+tr('ta_m'):m+tr('ta_m')}
+function taAgo(iso,now){if(!iso) return tr('ta_never');const d=(now-Date.parse(iso))/1000,f=n=>tr('ta_ago').replace('{n}',n);if(d<180) return tr('ta_now');if(d<3600) return f(Math.round(d/60)+tr('ta_m'));if(d<86400) return f(Math.floor(d/3600)+tr('ta_h'));return f(Math.floor(d/86400)+tr('ta_d'))}
+function taCard(){
+  const d=S.taData;
+  if(!d||d.error) return '<div class="card"><h2>'+tr('ta_title')+'</h2><p class="err">'+tr('ta_err')+'</p></div>';
+  const now=Date.parse(d.server_now)||Date.now(), ts=d.teachers||[];
+  let h='<div class="card" id="adminTeacherActivity"><h2>'+tr('ta_title')+'</h2>';
+  h+='<p class="mut">'+(d.enabled?'<span class="badge">'+tr('ta_on')+'</span> '+(d.started_at?tr('ta_since')+' '+new Date(d.started_at).toLocaleDateString(loc()):''):tr('ta_off'))+'</p>';
+  h+='<button class="btn'+(d.enabled?' sec':'')+'" onclick="adminTaSet('+(d.enabled?'false':'true')+')">'+tr(d.enabled?'ta_turnOff':'ta_turnOn')+'</button>';
+  if(d.enabled){
+    h+=ts.length?ts.map(t=>{
+      const bp=t.by_platform||{}, parts=[['bookmyclass','ta_pBMC'],['passmyenglish','ta_pPME'],['classroom','ta_pCLS']].filter(x=>bp[x[0]]>0).map(x=>'<br><span class="mut">&nbsp;&nbsp;<bdi>'+tr(x[1])+'</bdi>: '+taDur(bp[x[0]])+'</span>');
+      const on=taAgo(t.last_seen,now)===tr('ta_now'), since=d.started_at?new Date(d.started_at).toLocaleDateString(loc()):'';
+      return '<div class="bk" style="margin-top:10px"><div><b><bdi>'+esc(t.display_name||'')+'</bdi></b> '+(on?'<span class="badge">'+tr('ta_now')+'</span>':'')
+        +'<br><span class="mut">'+tr('ta_last')+': '+taAgo(t.last_seen,now)+'</span>'
+        +'<br><span class="mut">'+tr('ta_days')+': '+tr('ta_daysFmt').replace('{a}',t.days_used||0).replace('{b}',d.days)+'</span>'
+        +'<br><span class="mut">'+tr('ta_time')+': '+taDur(t.active_seconds)+'</span>'
+        +parts.join('')
+        +'<br><span class="mut">'+tr('ta_signins')+': '+(t.signins||0)+' · '+tr('ta_signinsSince').replace('{d}',since)+'</span>'
+        +'<br><span class="mut">'+tr('ta_signin')+': '+(t.last_sign_in?esc(new Date(t.last_sign_in).toLocaleDateString(loc())):'-')+'</span></div></div>';
+    }).join(''):'<p class="mut">'+tr('ta_none')+'</p>';
+    h+='<p class="mut">'+tr('ta_note')+' '+tr('ta_overlap')+'</p><p class="mut">'+tr('ta_signinNote')+' '+tr('ta_signinsNote')+'</p>';
+  }
+  return h+'</div>';
+}
+async function adminTaSet(on){
+  if(S.me?.role!=='admin') return;
+  if(on&&!confirm(tr('ta_confirmOn'))) return;
+  const r=await sb.rpc('admin_set_teacher_activity',{p_enabled:on});
+  if(r.error){S.taData={error:true};render();return}
+  const q=await sb.rpc('admin_teacher_activity',{p_days:30}); S.taData=q.error?{error:true}:q.data; render();
+}
+/* Teacher page-open signal: only runs for signed-in teachers, only counts a visible page the teacher used in the last 2 minutes. */
+const TA={timer:null,acc:0,ticks:0,lastInput:0,wired:false,stopped:false};
+function taStop(){if(TA.timer){clearInterval(TA.timer);TA.timer=null}}
+function taSync(){
+  if(!(S.user&&S.me&&S.me.teacher)){taStop();return}
+  if(TA.timer||TA.stopped) return;
+  TA.lastInput=Date.now();
+  try{Promise.resolve(sb.rpc('teacher_heartbeat',{p_platform:'bookmyclass',p_seconds:0})).then(r=>{if(r&&r.data===false){TA.stopped=true;taStop()}}).catch(()=>{})}catch(_){}
+  if(!TA.wired){TA.wired=true;['pointerdown','keydown','touchstart','scroll','mousemove'].forEach(e=>addEventListener(e,()=>{TA.lastInput=Date.now()},{passive:true,capture:true}))}
+  TA.timer=setInterval(async()=>{
+    if(document.visibilityState==='visible'&&Date.now()-TA.lastInput<120000) TA.acc+=5;
+    if(++TA.ticks%12) return;
+    if(TA.acc<=0) return;
+    const sec=TA.acc;
+    try{const r=await sb.rpc('teacher_heartbeat',{p_platform:'bookmyclass',p_seconds:sec});
+      if(r.error) return;
+      if(r.data===false){TA.stopped=true;taStop();return}
+      TA.acc=Math.max(0,TA.acc-sec);
+    }catch(_){}
+  },5000);
+}
 function adminDashboard(){
   if(!S.adminData&&!S.adminLoading&&S.me&&S.me.role==='admin'){setTimeout(loadAdminOverview,0);return '<div class="card mut">…</div>';}
   const d=S.adminData;
@@ -2789,6 +2847,7 @@ function adminDashboard(){
   const st=d.stats||{};
   let h='<div class="card"><h2>'+tr('adminStats')+'</h2><div class="g3">'+[[tr('totalTeachers'),st.total_teachers],[tr('activeTeachers'),st.active_teachers],[tr('totalBookings'),st.total_bookings],[tr('confirmedBookings'),st.confirmed_bookings],[tr('cancelledBookings'),st.cancelled_bookings],[tr('teacherCreated'),st.teacher_created_bookings],[tr('m_activeSeries'),st.active_series],[tr('m_endedSeries'),st.ended_series],[tr('m_next30'),st.bookings_next_30d]].map(([k,v])=>'<div class="feat"><b>'+esc(k)+'</b><strong style="font-size:25px">'+Number(v||0).toLocaleString()+'</strong></div>').join('')+'</div></div>';
   h+=clsMeter();
+  h+=taCard();
   h+='<div class="card" id="adminTeacherDirectory"><h2>'+tr('adminTeachers')+'</h2>';
   const ts=(d.teachers||[]).slice().sort((a,b)=>Number(b.id===S.reviewTeacher)-Number(a.id===S.reviewTeacher));
   if(S.reviewTeacher) h+='<p class="mut">'+tr('adminReviewHint')+'</p>';
@@ -3162,15 +3221,17 @@ async function init(){
   sb.auth.onAuthStateChange((_e,s)=>{
     const u=s?.user||null;
     if((u?.id||null)!==(S.user?.id||null)) setTimeout(async()=>{
-      resetTeaching(); stopNotifs(); S.adminData=null; S.adminAudit=[]; S.reviewTeacher=null;
+      resetTeaching(); stopNotifs(); S.adminData=null; S.adminAudit=[]; S.reviewTeacher=null; S.taData=null;
       S.user=u; S.loaded=null; S.done=null;
       if(u){await Promise.all([loadMe(),loadMine()])} else {S.me=null;S.mine=[]}
+      taSync();
       if(S.slug&&S.t) await loadBook();
       S.reg = !!(u&&S.me&&!S.me.teacher&&hasInvite()&&inviteLive()&&!S.slug);
       render();
     },0);
   });
   if(S.user) await Promise.all([loadMe(),loadMine()]);
+  taSync();
   await loadTeacher();
   if(S.slug&&S.t) await loadBook();
   S.reg = !!(S.user&&S.me&&!S.me.teacher&&hasInvite()&&inviteLive()&&!S.slug);
@@ -3242,7 +3303,7 @@ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostn
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!pwaHadCtl||pwaReloading) return; pwaReloading=true; location.reload()});
 }
 document.addEventListener('click',e=>{if(S.bellOpen&&!e.target.closest('.npanel,.bell')){S.bellOpen=false;render()}});
-const _signOut=signOut; signOut=async function(){stopNotifs();resetTeaching();S.adminData=null;S.adminAudit=[];S.reviewTeacher=null;S.hoursSave=null;S.rw=null;S.rwErr=false;S.rwShown=null;S.tstats=null;S.pastKey=null;S.past=[];return _signOut.apply(this,arguments)};
+const _signOut=signOut; signOut=async function(){stopNotifs();taStop();TA.stopped=false;S.taData=null;resetTeaching();S.adminData=null;S.adminAudit=[];S.reviewTeacher=null;S.hoursSave=null;S.rw=null;S.rwErr=false;S.rwShown=null;S.tstats=null;S.pastKey=null;S.past=[];return _signOut.apply(this,arguments)};
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(S.modal)closeModal(); else if(S.bellOpen){S.bellOpen=false;render()} else if(S.navOpen){setNav(false)}}
   if(e.key==='Tab'&&S.modal){const f=[...document.querySelectorAll('#modalRoot input,#modalRoot select,#modalRoot textarea,#modalRoot button:not([disabled]),#modalRoot a[href]')]; if(f.length){const a=document.activeElement,i=f.indexOf(a); if(e.shiftKey&&(i<=0)){e.preventDefault();f[f.length-1].focus()} else if(!e.shiftKey&&(i===f.length-1||i<0)){e.preventDefault();f[0].focus()}}}
