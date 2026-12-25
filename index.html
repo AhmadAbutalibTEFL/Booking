@@ -422,6 +422,113 @@ html,body{max-width:100%;overflow-x:hidden}
 .vf-ok{background:rgba(47,196,178,.15);color:#0b7d70}:root[data-theme=dark] .vf-ok{color:var(--acc)}.vf-bad{background:var(--danger-bg);color:var(--danger)}
 @media print{html:has(#certPrint),body:has(#certPrint){direction:ltr;background:#fff!important}body *{visibility:hidden}#certPrint,#certPrint *{visibility:visible}#certPrint{position:fixed;top:0;left:0;width:100%;box-sizing:border-box;background:#fff;padding:10px;overflow:visible}.ct-sheet{border-radius:0;max-width:none}.ct-actions{display:none}}
 @media screen and (max-width:520px){.ct-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end}.ct-meta{grid-column:1/-1}.ct-qr{justify-self:end}.ct-qr img{margin-inline:auto}}
+/* Teacher Schedule only. The existing theme, timetable and navigation still drive state. */
+body:has(.bmc-schedule){
+  --sc-purple:#6d5bd0;--sc-short:#2f80ed;--sc-free:#22c55e;
+  --sc-rim:color-mix(in srgb,var(--pri) 34%,var(--line));
+  --sc-sheen:light-dark(#fff,color-mix(in srgb,var(--ink) 20%,transparent));
+  --sc-tint:light-dark(color-mix(in srgb,var(--pri) 8%,var(--card)),color-mix(in srgb,var(--pri) 23%,var(--card)));
+  --sc-glass:linear-gradient(141deg,color-mix(in srgb,var(--sc-tint) 86%,transparent),color-mix(in srgb,var(--card) 94%,transparent));
+  --sc-shadow:0 12px 32px light-dark(rgb(64 64 160/.12),rgb(0 0 0/.32));
+  --sc-glow:0 0 13px color-mix(in srgb,var(--pri) 34%,transparent);
+  background:
+    radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--pri) 31%,transparent),transparent 61%),
+    radial-gradient(ellipse at 104% 0%,light-dark(color-mix(in srgb,var(--acc) 36%,transparent),color-mix(in srgb,var(--pri) 42%,transparent)),transparent 59%),
+    radial-gradient(ellipse at 103% 110%,color-mix(in srgb,var(--acc) 27%,transparent),transparent 58%),var(--bg);
+  background-attachment:fixed;
+}
+body:has(.bmc-schedule) .hero.slim{
+  color:var(--ink);
+  background:linear-gradient(112deg,color-mix(in srgb,var(--sc-tint) 64%,transparent),color-mix(in srgb,var(--card) 22%,transparent) 60%,transparent);
+}
+body:has(.bmc-schedule) .hero.slim .brand-link{color:var(--ink)}
+body:has(.bmc-schedule) .hero.slim .bar button:not([aria-pressed=true]){color:var(--ink);background:color-mix(in srgb,var(--card) 72%,transparent)}
+body:has(.bmc-schedule) .hero.slim .bar button[aria-pressed=true]{color:#fff;background:var(--pri)}
+.bmc-schedule,.shell-schedule .side,.shell-schedule>.btm,#modalRoot .schedule-dialog .modal{
+  background:var(--card);background:var(--sc-glass);
+  border:1px solid var(--sc-rim);border-block-start-color:var(--sc-sheen);
+  box-shadow:var(--sc-shadow),inset 0 1px 0 var(--sc-sheen);
+}
+.bmc-schedule{min-width:0}
+.bmc-schedule .calhead{gap:8px 14px}
+.bmc-schedule .calhead h2{margin:0;margin-inline-end:auto}
+.bmc-schedule .schedule-switch{
+  --switch-pad:3px;position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  flex:0 1 324px;padding:var(--switch-pad);border:1px solid var(--sc-rim);border-radius:13px;
+  background:light-dark(var(--sc-tint),var(--bg));box-shadow:inset 0 1px 4px color-mix(in srgb,var(--pri) 18%,transparent);
+}
+.bmc-schedule .schedule-switch .chip{
+  z-index:1;width:100%;min-width:0;padding-inline:6px;border:0;border-radius:9px;background:none;box-shadow:none;
+  color:var(--ink);font-size:clamp(11px,1.9vw,13px);white-space:normal;line-height:1.15;font-weight:650;
+}
+.bmc-schedule .schedule-switch .on{color:light-dark(color-mix(in srgb,var(--pri) 78%,var(--ink)),#fff)}
+.bmc-schedule .schedule-selector{
+  position:absolute;pointer-events:none;inset-block:var(--switch-pad);
+  inline-size:calc((100% - 2 * var(--switch-pad))/3);
+  inset-inline-start:calc(var(--switch-pad) + var(--mode-index) * (100% - 2 * var(--switch-pad))/3);
+  border-radius:9px;border:1px solid var(--sc-rim);
+  background:linear-gradient(145deg,light-dark(var(--card),var(--pri)),light-dark(var(--sc-tint),color-mix(in srgb,var(--pri) 72%,var(--card))));
+  box-shadow:inset 0 1px 0 var(--sc-sheen),var(--sc-glow);
+}
+.bmc-schedule .schedule-book{border:1px solid var(--sc-rim);box-shadow:var(--sc-glow),inset 0 1px 0 color-mix(in srgb,#fff 30%,transparent)}
+.bmc-schedule :is(.calday,.tt2-wrap){background:light-dark(color-mix(in srgb,var(--card) 84%,var(--bg)),var(--bg));border:1px solid var(--line);border-radius:13px}
+.bmc-schedule .tt2-h.today{color:var(--ink);background:var(--sc-tint)}
+.bmc-schedule .tt2 .tt2-b.long{border-inline-start:2px solid var(--sc-purple)}
+.bmc-schedule .tt2 .tt2-b.short{background:color-mix(in srgb,var(--sc-short) 32%,#1f6bd6);border-inline-start:2px solid var(--sc-short)}
+.bmc-schedule .tt2 .tt2-c.available:not(.past):not(.over){
+  background:light-dark(color-mix(in srgb,var(--sc-free) 15%,var(--card)),color-mix(in srgb,var(--sc-free) 13%,var(--bg)));
+  color:var(--ink);border-inline-start-color:var(--sc-free);
+}
+.bmc-schedule .tt2 .tt2-c.available:not(.past):not(.over):hover{background:color-mix(in srgb,var(--sc-free) 25%,var(--card))}
+.bmc-schedule .calfree{color:var(--ink);background:color-mix(in srgb,var(--sc-free) 15%,var(--card));border:1px solid color-mix(in srgb,var(--sc-free) 44%,var(--line));border-radius:11px}
+.bmc-schedule .calfree .chip{min-height:24px}
+.bmc-schedule .calbook,.bmc-schedule .schedule-agenda .bk{
+  margin-block:6px;padding:9px 10px;border:1px solid var(--sc-rim);border-inline-start:3px solid var(--sc-purple);border-radius:11px;
+  background:color-mix(in srgb,var(--sc-purple) 13%,var(--card));color:var(--ink);
+}
+.bmc-schedule :is(.calbook,.schedule-agenda .bk).schedule-short{border-inline-start-color:var(--sc-short);background:color-mix(in srgb,var(--sc-short) 13%,var(--card))}
+.bmc-schedule .calbook small{color:var(--ink)}
+.shell-schedule .btm button.on{color:light-dark(color-mix(in srgb,var(--pri) 78%,var(--ink)),var(--ink));background:var(--sc-tint)}
+@media (min-width:821px){
+  .shell-schedule .side .side-i.on{isolation:isolate;background:none;color:light-dark(color-mix(in srgb,var(--pri) 78%,var(--ink)),#fff)}
+  .shell-schedule .schedule-rail-selection{position:absolute;z-index:-1;inset:0;border-radius:inherit;pointer-events:none;border:1px solid var(--sc-rim);background:linear-gradient(136deg,var(--sc-tint),var(--card));box-shadow:inset 0 1px 0 var(--sc-sheen),var(--sc-glow)}
+  .shell-schedule .side{transition:none}
+}
+@media (hover:hover) and (pointer:fine){
+  .bmc-schedule :is(.schedule-switch .chip,.schedule-book,.tt2-c:not(:disabled),.tt2-b,.calbook,.schedule-agenda .bk),.shell-schedule .side-i{transition:background-color .16s,box-shadow .16s,transform .18s}
+  .bmc-schedule :is(.schedule-switch .chip,.tt2-c:not(:disabled),.tt2-b,.calbook,.schedule-agenda .bk):hover,.shell-schedule .side-i:hover{box-shadow:inset 0 0 0 1px var(--sc-rim),var(--sc-glow)}
+  .bmc-schedule .schedule-switch .chip:not(.on):hover{background:color-mix(in srgb,var(--pri) 12%,transparent)}
+  .bmc-schedule .schedule-book:hover{transform:translateY(-1px);box-shadow:var(--sc-glow),var(--sc-shadow)}
+}
+@media (max-width:540px){
+  .bmc-schedule .calhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .bmc-schedule .calhead h2{grid-column:1;font-size:clamp(15px,4.5vw,19px)}
+  .bmc-schedule .schedule-switch{grid-row:2;grid-column:1/-1}
+  .bmc-schedule .schedule-book{grid-row:1;grid-column:2;max-inline-size:45vw;font-size:12px;padding-inline:7px;line-height:1.2}
+  .bmc-schedule .calnav:not(.calhead) .chip{padding-inline:8px}
+  .bmc-schedule .calnav:not(.calhead){flex-wrap:wrap}
+  .bmc-schedule .calnav:not(.calhead) b{flex-basis:auto}
+  .bmc-schedule .schedule-day-nav>b{display:none}
+}
+@media (orientation:landscape) and (max-height:600px) and (max-width:1024px){
+  body:has(.bmc-schedule) .hero.slim{padding-block:4px 35px}
+  body:has(.bmc-schedule) .hero.slim .bar{margin-bottom:2px;min-height:38px}
+  body:has(.bmc-schedule) .hero.slim h1{font-size:16px}
+  body:has(.bmc-schedule) .hero.slim p{display:none}
+  .bmc-schedule:not(.teacher-week){padding-block:9px}
+  .bmc-schedule .schedule-switch{flex-basis:264px}
+}
+@media (orientation:landscape) and (max-height:350px) and (max-width:1024px){
+  body:has(.teacher-week) .hero.slim{padding-block:2px 35px}
+  .bmc-schedule .calhead{gap:4px 8px}
+  .bmc-schedule .schedule-switch{--switch-pad:2px;flex-basis:202px}
+}
+@media (prefers-reduced-motion:reduce){
+  .bmc-schedule *,.shell-schedule .side,.shell-schedule .side-i{transition:none!important}
+  .bmc-schedule .schedule-book:hover{transform:none}
+}
+@media print{.bmc-schedule{background:none;box-shadow:none;border:0}}
+
 </style>
 <script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <script>(function(){function show(m){if(!document.body){document.addEventListener('DOMContentLoaded',function(){show(m)});return}var d=document.getElementById('bmcFatal');if(!d){d=document.createElement('div');d.id='bmcFatal';d.setAttribute('role','alert');d.style.cssText='position:fixed;z-index:99999;left:8px;right:8px;bottom:8px;background:#fff;color:#7a0010;border:2px solid #b00020;border-radius:12px;padding:12px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);max-height:50vh;overflow:auto;direction:ltr;text-align:left';document.body.appendChild(d)}d.innerHTML='<b>Something went wrong.</b> Please reload. If it keeps happening, send a screenshot of this box.<br><code style="white-space:pre-wrap;word-break:break-all"></code><br><button type="button" onclick="location.reload()" style="margin-top:6px;padding:6px 12px">Reload</button>';d.querySelector('code').textContent=m}window.__bmcFatal=show;window.addEventListener('error',function(e){show((e.message||'error')+'  @ '+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno)})})();</script>
@@ -1572,7 +1679,16 @@ function setNav(o){
   if(bg){bg.setAttribute('aria-expanded',String(S.navOpen));} if(!S.navOpen){const mb=document.querySelector('.btm button[aria-haspopup]')||bg; if(mb&&mb.focus) mb.focus();}
   if(S.navOpen){const x=document.querySelector('.side-x'); if(x) x.focus()}
 }
-function toggleNav(){ls.set('navCollapsed',ls.get('navCollapsed')==='1'?'0':'1'); render()}
+function toggleNav(){
+  const rail=document.querySelector('.shell-schedule .side'), desktop=rail&&matchMedia('(min-width:821px)').matches;
+  const restoreFocus=desktop&&rail.querySelector('.side-tg')===document.activeElement;
+  const from=desktop&&scheduleMotionOK()?rail.getBoundingClientRect().width:0;
+  const selected=from?rail.querySelector('.schedule-rail-selection')?.getBoundingClientRect():null;
+  ls.set('navCollapsed',ls.get('navCollapsed')==='1'?'0':'1');render();
+  const next=desktop?document.querySelector('.shell-schedule .side'):null;
+  if(restoreFocus) next?.querySelector('.side-tg')?.focus({preventScroll:true});
+  animateScheduleRail(next,from,selected);
+}
 function icsEscape(t){return String(t||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;')}
 function downloadIcs(startIso,endIso,title,desc,where){
   const z=iso=>new Date(iso).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
@@ -1837,7 +1953,55 @@ async function loadAdminOverview(){
   S.adminLoading=false; S.adminData=ov.error?{error:true}:ov.data; S.adminAudit=au.data||[]; render();
   if(S.tab==='admin'&&S.reviewTeacher) document.getElementById('adminTeacherDirectory')?.scrollIntoView({block:'start'});
 }
-function setCalMode(m){S.calMode=m;render()}
+// Schedule effects are visual only; existing render and navigation own state.
+const scheduleReducedMotion=matchMedia('(prefers-reduced-motion:reduce)');
+const scheduleMotionOK=()=>!scheduleReducedMotion.matches&&typeof Element.prototype.animate==='function';
+scheduleReducedMotion.addEventListener?.('change',e=>{
+  if(e.matches) document.getAnimations?.().filter(a=>a.id.startsWith('bmc-schedule')).forEach(a=>a.cancel());
+});
+const scheduleSpring='cubic-bezier(.22,.86,.32,1)';
+function animateScheduleHighlight(el,from,vertical,id){
+  if(!el||!from||!scheduleMotionOK()) return;
+  const to=el.getBoundingClientRect(), delta=vertical?from.top-to.top:from.left-to.left;
+  if(Math.abs(delta)<1) return;
+  const t=(d,s)=>vertical?`translateY(${d}px) scaleY(${s})`:`translateX(${d}px) scaleX(${s})`;
+  el.animate([
+    {transform:t(delta,1)},
+    {transform:t(delta*.38,1.2),offset:.33},
+    {transform:t(-delta*.075,.97),offset:.68},
+    {transform:t(0,1)}
+  ],{id,duration:410,easing:scheduleSpring});
+}
+function animateScheduleRail(rail,oldWidth,oldButton){
+  if(!rail||!oldWidth||!scheduleMotionOK()) return;
+  const width=rail.getBoundingClientRect().width, d=width-oldWidth;
+  if(Math.abs(d)<1) return;
+  rail.animate([{width:oldWidth+'px',overflow:'clip'},{width:(width+.04*d)+'px',overflow:'clip',offset:.79},{width:width+'px',overflow:'clip'}],{id:'bmc-schedule-rail',duration:375,easing:scheduleSpring});
+  if(d>0) rail.querySelectorAll('.lb').forEach(el=>el.animate([{opacity:0},{opacity:0,offset:.4},{opacity:1}],{id:'bmc-schedule-rail-label',duration:375,easing:scheduleSpring}));
+  animateScheduleHighlight(rail.querySelector('.schedule-rail-selection'),oldButton,true,'bmc-schedule-rail-indicator');
+}
+function animateScheduleRows(card,from){
+  if(!from||!scheduleMotionOK()) return;
+  const cols=card.querySelectorAll('.tt2-times,.tt2-col'), to=cols[0]?.offsetHeight;
+  if(!to||Math.abs(to-from)<1) return;
+  for(const col of cols) col.animate([{height:from+'px'},{height:to+'px'}],{id:'bmc-schedule-height',duration:365,easing:scheduleSpring});
+}
+function animateScheduleItems(){
+  const items=document.querySelectorAll('.bmc-schedule :is(.tt2-b,.calbook,.schedule-agenda .bk,.calfree)');
+  [...items].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight}).slice(0,14).forEach((el,i)=>el.animate([
+    {opacity:.55,translate:'0 7px'}, {opacity:1,translate:'0 -1px',offset:.74}, {opacity:1,translate:'0 0'}
+  ],{id:'bmc-schedule-card',duration:280,delay:Math.min(i*15,115),easing:scheduleSpring,fill:'backwards'}));
+}
+function setCalMode(m){
+  const control=document.querySelector('.schedule-switch'), last=S.calMode;
+  const restoreFocus=!!control?.contains(document.activeElement);
+  const from=last!==m&&scheduleMotionOK()?control?.querySelector('.schedule-selector')?.getBoundingClientRect():null;
+  S.calMode=m;render();
+  if(restoreFocus) document.querySelector('.schedule-switch .on')?.focus({preventScroll:true});
+  if(!from) return;
+  animateScheduleHighlight(document.querySelector('.schedule-selector'),from,false,'bmc-schedule-selector');
+  animateScheduleItems();
+}
 async function pickType(id){S.ty=S.types.find(x=>x.id===id);await build();render()}
 function pickDay(k){S.day=k||null;S.slot=null;render()}
 function pickSlot(v){S.slot=v?+v:null;render();if(S.slot) setTimeout(()=>{const e=document.getElementById('bkDetails'); if(e&&e.scrollIntoView) e.scrollIntoView({block:'nearest',behavior:(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)?'auto':'smooth'})},30)}
@@ -2446,14 +2610,14 @@ function renderDayCol(day, tz, fmtTime, fmt24, dayKey, minBookAt, isSingle){
         if(open) free.push(fmt24(at));
       }
     });
-    h+='<div class="calfree"><b>'+tr('available')+' ('+windows.map(w=>w[0]+'–'+w[1]).join(', ')+')</b><div class="row" style="gap:4px;margin-top:5px">'+(free.length?free.map(x=>'<span class="chip" style="padding:3px 7px;font-size:11px;cursor:default">'+x+'</span>').join(''):'<span>'+tr('noFreeSlots')+'</span>')+'</div></div>';
+    h+='<div class="calfree"><b>'+tr('available')+' <bdi dir="ltr">('+windows.map(w=>w[0]+'–'+w[1]).join(', ')+')</bdi></b><div class="row" style="gap:4px;margin-top:5px">'+(free.length?free.map(x=>'<span class="chip" style="padding:3px 7px;font-size:11px;cursor:default">'+x+'</span>').join(''):'<span>'+tr('noFreeSlots')+'</span>')+'</div></div>';
   } else {
     h+='<div class="calempty">'+tr('unavailable')+'</div>';
   }
   if(bookings.length){
     bookings.forEach(b=>{
       const st=b.session_types||{};
-      h+='<div class="calbook"><b>'+fmtTime(b.starts_at)+' · '+esc(b.student_name)+'</b>'
+      h+='<div class="calbook'+(st.duration_min>0&&st.duration_min<=30?' schedule-short':'')+'"><b>'+fmtTime(b.starts_at)+' · '+esc(b.student_name)+'</b>'
         +'<small>'+(st.duration_min||'')+' '+tr('min')+' · '+esc(tn(st))+(b.series_id?' · '+tr('weeklyBadge'):'')+'</small>'
         +'<small>'+ic('phone')+' '+esc(phoneWithFlag(b.contact_phone||''))+'</small><small>'+bkLine(b)+'</small>'
         +'<div class="row" style="margin-top:6px"><button type="button" class="chip" onclick="openBookingMenu(\''+b.id+'\')">'+tr('m_manage')+'</button></div></div>';
@@ -2520,9 +2684,13 @@ function renderWeekTimetable(days,tz,dayKey){
   return h;
 }
 function toggleWeekFit(btn){
+  const card=btn.closest('.teacher-week');
+  const from=scheduleMotionOK()?card.querySelector('.tt2-col')?.getBoundingClientRect().height:0;
+  for(const el of card.querySelectorAll('.tt2-times,.tt2-col')) el.getAnimations?.().filter(a=>a.id==='bmc-schedule-height').forEach(a=>a.cancel());
   S.ttExpanded=!S.ttExpanded;
-  btn.closest('.teacher-week').classList.toggle('tt-expanded',S.ttExpanded);
+  card.classList.toggle('tt-expanded',S.ttExpanded);
   btn.textContent=tr(S.ttExpanded?'ttFit':'ttExpand');
+  animateScheduleRows(card,from);
 }
 function setTtQ(v){S.ttQ=v; applyTtSearch()}
 function applyTtSearch(){
@@ -2566,20 +2734,23 @@ function teacherCalendar(){
   const fmt24=ms=>new Date(ms).toLocaleTimeString('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const minBookAt=Date.now()+(S.me.teacher.on_the_spot_booking?0:8)*3600000;
 
-  const modeBtns = ['day','week','agenda'].map(m=>{
-    const label = m==='day'?tr('calViewDay'):m==='week'?tr('calViewWeek'):tr('calViewAgenda');
-    return '<button class="chip'+(S.calMode===m?' on':'')+'" onclick="setCalMode(\''+m+'\')">'+label+'</button>';
+  const modes=['day','week','agenda'];
+  const modeBtns=modes.map(m=>{
+    const label=m==='day'?tr('calViewDay'):m==='week'?tr('calViewWeek'):tr('calViewAgenda');
+    return '<button type="button" class="chip'+(S.calMode===m?' on':'')+'" aria-pressed="'+(S.calMode===m)+'" onclick="setCalMode(\''+m+'\')">'+label+'</button>';
   }).join('');
 
   const isWeek=S.calMode==='week';
-  let h='<div class="card'+(isWeek?' teacher-week'+(S.ttExpanded?' tt-expanded':''):'')+'"><div class="calnav calhead"><h2>'+tr('calendarTitle')+'</h2><div class="row">'+modeBtns+'<button class="btn" style="width:auto" onclick="startTeacherBooking()">'+ic('plus')+' '+tr('bookForStudent')+'</button></div></div>'+flashHtml();
+  let h='<div class="card bmc-schedule'+(isWeek?' teacher-week'+(S.ttExpanded?' tt-expanded':''):'')+'"><div class="calnav calhead"><h2>'+tr('calendarTitle')+'</h2>'
+    +'<div class="schedule-switch" role="group" aria-label="'+esc(tr('calendarTitle'))+'" style="--mode-index:'+Math.max(0,modes.indexOf(S.calMode))+'"><i class="schedule-selector" aria-hidden="true"></i>'+modeBtns+'</div>'
+    +'<button type="button" class="btn schedule-book" style="width:auto" onclick="startTeacherBooking()">'+ic('plus')+' '+tr('bookForStudent')+'</button></div>'+flashHtml();
   const calendarNote='<p class="mut" style="margin-top:0">'+tr('calendarHint')+' (<b dir="ltr">'+esc(tz)+'</b>)</p>';
   if(!isWeek) h+=calendarNote;
 
   if(S.calMode==='day'){
     const d=new Date(); d.setDate(d.getDate()+S.dayOffset);
     const dayObj={date:d,key:dayKey(d)};
-    h+='<div class="calnav">'
+    h+='<div class="calnav schedule-day-nav">'
       +'<div class="row"><button class="chip" onclick="S.dayOffset--;render()">‹ '+tr('prevDay')+'</button>'
       +'<button class="chip" onclick="S.dayOffset=0;render()">'+tr('todayBtn')+'</button>'
       +'<button class="chip" onclick="S.dayOffset++;render()">'+tr('nextDay')+' ›</button></div>'
@@ -2596,6 +2767,7 @@ function teacherCalendar(){
     h+=renderWeekTimetable(days,tz,dayKey)+calendarNote;
   } else {
     payLazy();
+    h+='<div class="schedule-agenda">';
     if(!S.dBk.length){
       h+='<p class="mut">'+tr('noBk')+'</p>';
     } else {
@@ -2606,7 +2778,7 @@ function teacherCalendar(){
           lastKey=k;
           h+='<h3 style="margin:16px 0 6px;padding-top:10px;border-top:1px solid var(--line)">'+ic('cal')+' '+fD(k)+'</h3>';
         }
-        h+='<div class="bk"><div><b>'+fmtTime(b.starts_at)+' · '+esc(b.student_name)+'</b>'+(b.series_id?'<span class="badge">'+tr('weeklyBadge')+'</span>':'')
+        h+='<div class="bk'+(st.duration_min>0&&st.duration_min<=30?' schedule-short':'')+'"><div><b>'+fmtTime(b.starts_at)+' · '+esc(b.student_name)+'</b>'+(b.series_id?'<span class="badge">'+tr('weeklyBadge')+'</span>':'')
           +'<br><span class="mut">'+(st.duration_min||'')+' '+tr('min')+' · '+esc(tn(st))+'</span>'
           +(ph?' · <a target="_blank" rel="noopener" href="https://wa.me/'+ph+'">'+esc(b.contact_phone)+'</a>':'')
           +payBadge(b)+'<br>'+bkLine(b)
@@ -2616,6 +2788,7 @@ function teacherCalendar(){
           +'</div></div>';
       });
     }
+    h+='</div>';
   }
   h+='</div>';
   return h;
@@ -2865,13 +3038,13 @@ function viewDash(){
   if(isT){ payLazy(); }
   if(S.tab==='bk'&&isT&&!tabs.includes('bk')) S.tab='calendar';
   if(!tabs.includes(S.tab)) S.tab=tabs[0];
-  const col=ls.get('navCollapsed')==='1', rtl=lang==='ar';
+  const col=ls.get('navCollapsed')==='1', rtl=lang==='ar', schedule=isT&&S.tab==='calendar';
   const nav='<nav class="side'+(col?' col':'')+(S.navOpen?' open':'')+'" aria-label="'+tr('nav_main')+'"><div class="side-hd"><b>BookMyClass</b><button type="button" class="side-x" onclick="setNav(false)" aria-label="'+tr('nav_close')+'">'+ic('close')+'</button></div><button type="button" class="side-tg" onclick="toggleNav()" aria-expanded="'+(!col)+'" aria-label="'+tr(col?'nav_expand':'nav_collapse')+'" title="'+tr(col?'nav_expand':'nav_collapse')+'">'+((col!==rtl)?'›':'‹')+'</button>'
-    +tabs.map(k=>'<button type="button" class="side-i'+(S.tab===k?' on':'')+'"'+(S.tab===k?' aria-current="page"':'')+' title="'+esc(tr(k==='me'&&isT?'tMe':NAV[k][1]))+'" onclick="setTab(\''+k+'\')"><span class="ic" aria-hidden="true">'+NAV[k][0]+'</span><span class="lb">'+tr(k==='me'&&isT?'tMe':NAV[k][1])+'</span>'+(k==='notif'?'<span class="dot" id="navDot"'+(S.unread?'':' hidden')+'>'+(S.unread>99?'99+':S.unread)+'</span>':'')+'</button>').join('')+'<div class="side-ft"><p class="mut">'+tr('hi')+' '+esc(S.user.user_metadata?.full_name||S.user.email)+'</p><span class="seg" role="group" aria-label="Theme">'+[['system',ic('monitor'),'m_themeSys'],['light',ic('sun'),'m_themeLight'],['dark',ic('moon'),'m_themeDark']].map(([k,i,l])=>'<button type="button" aria-pressed="'+((ls.get('theme')||'system')===k)+'" title="'+tr(l)+'" aria-label="'+tr(l)+'" onclick="setTheme(\''+k+'\')">'+i+'</button>').join('')+'</span><button type="button" class="chip" onclick="toggleLang()">'+tr('lang')+'</button><button type="button" class="chip" onclick="signOut()">'+tr('out')+'</button></div></nav>';
+    +tabs.map(k=>'<button type="button" class="side-i'+(S.tab===k?' on':'')+'"'+(S.tab===k?' aria-current="page"':'')+' title="'+esc(tr(k==='me'&&isT?'tMe':NAV[k][1]))+'" onclick="setTab(\''+k+'\')"><span class="ic" aria-hidden="true">'+NAV[k][0]+'</span>'+(schedule&&k==='calendar'?'<i class="schedule-rail-selection" aria-hidden="true"></i>':'')+'<span class="lb">'+tr(k==='me'&&isT?'tMe':NAV[k][1])+'</span>'+(k==='notif'?'<span class="dot" id="navDot"'+(S.unread?'':' hidden')+'>'+(S.unread>99?'99+':S.unread)+'</span>':'')+'</button>').join('')+'<div class="side-ft"><p class="mut">'+tr('hi')+' '+esc(S.user.user_metadata?.full_name||S.user.email)+'</p><span class="seg" role="group" aria-label="Theme">'+[['system',ic('monitor'),'m_themeSys'],['light',ic('sun'),'m_themeLight'],['dark',ic('moon'),'m_themeDark']].map(([k,i,l])=>'<button type="button" aria-pressed="'+((ls.get('theme')||'system')===k)+'" title="'+tr(l)+'" aria-label="'+tr(l)+'" onclick="setTheme(\''+k+'\')">'+i+'</button>').join('')+'</span><button type="button" class="chip" onclick="toggleLang()">'+tr('lang')+'</button><button type="button" class="chip" onclick="signOut()">'+tr('out')+'</button></div></nav>';
   const weekFirst=isT&&S.tab==='calendar'&&S.calMode==='week';
   const content=({link:tabLink,calendar:()=>weekFirst?teacherCalendar()+markCard():markCard()+teacherCalendar(),bk:()=>markCard()+tabBookings(),hours:tabHours,types:tabTypes,notif:tabNotif,me:!isT?()=>flashHtml()+rewardsCard():tabMe,mine:(!isT&&!isA)?tabStudent:tabMine,prof:tabProfile,acct:tabAcct,rank:tabRank,credits:tabCredits,income:tabIncome,history:tabHistory,stats:tabStats,sched:tabSched,inv:()=>flashHtml()+invitesCard(),admin:adminDashboard}[S.tab]||tabLink)();
   const bt4=['calendar','link','credits'], btm=(isT&&!isA)||(isT&&isA)?'<nav class="btm" aria-label="'+tr('nav_main')+'">'+bt4.map(k=>'<button type="button"'+(S.tab===k?' class="on" aria-current="page"':'')+' onclick="setTab(\''+k+'\')"><span class="ic" aria-hidden="true">'+NAV[k][0]+'</span><span>'+tr(k==='credits'?'nav_credits_s':NAV[k][1])+'</span></button>').join('')+'<button type="button"'+(bt4.includes(S.tab)?'':' class="on"')+' onclick="setNav(true)" aria-haspopup="true"><span class="ic" aria-hidden="true">'+ic('menu')+'</span><span>'+tr('nav_more')+'</span>'+(S.unread?'<span class="dot">'+(S.unread>99?'99+':S.unread)+'</span>':'')+'</button></nav>':(!isT&&!isA?stuBar():'');
-  return '<div class="shell">'+nav+'<div class="sidebk'+(S.navOpen?' show':'')+'" onclick="setNav(false)"></div><section class="main" aria-label="'+esc(tr(S.tab==='me'&&isT?'tMe':NAV[S.tab][1]))+'">'+(isT&&!weekFirst?whatsNew():'')+content+(weekFirst?whatsNew():'')+(btm?'<div class="btm-sp"></div>':'')+'</section>'+btm+'</div>';
+  return '<div class="shell'+(schedule?' shell-schedule':'')+'">'+nav+'<div class="sidebk'+(S.navOpen?' show':'')+'" onclick="setNav(false)"></div><section class="main" aria-label="'+esc(tr(S.tab==='me'&&isT?'tMe':NAV[S.tab][1]))+'">'+(isT&&!weekFirst?whatsNew():'')+content+(weekFirst?whatsNew():'')+(btm?'<div class="btm-sp"></div>':'')+'</section>'+btm+'</div>';
 }
 function tabMine(){return flashHtml()+(S.mine.length?minesCard():'<div class="card"><h2>'+tr('mine')+'</h2><p class="mut">'+tr('noSessions')+'</p></div>')+pastCard(false)}
 function stuBar(){
@@ -2990,8 +3163,10 @@ function renderModal(){
   if(M._m===S.modal&&M.innerHTML) return;   // do not rebuild (and wipe typed input) when unrelated state refreshes
   M._m=S.modal;
   const m=S.modal, b=m.booking, tz=S.me&&S.me.teacher?S.me.teacher.timezone:undefined;
+  const scheduleDialog=!!document.querySelector('.bmc-schedule')&&['slotMenu','bookingMenu','edit','cancel','resched'].includes(m.type);
+  const enteringScheduleDialog=scheduleDialog&&!M.querySelector('.schedule-dialog');
   const fFt=ms=>new Date(ms).toLocaleString(loc(),{timeZone:tz,weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
-  const wrap=(title,body)=>'<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+'<div class="infw"><div class="row" style="flex-wrap:nowrap;justify-content:space-between"><h3 style="margin:0">'+esc(title)+'</h3>'+(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]?info(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]):'')+'</div>'+(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]?infoNote(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]):'')+'</div>'
+  const wrap=(title,body)=>'<div class="modal-bg'+(scheduleDialog?' schedule-dialog':'')+'" onclick="if(event.target===this)closeModal()"><div class="modal" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+'<div class="infw"><div class="row" style="flex-wrap:nowrap;justify-content:space-between"><h3 style="margin:0">'+esc(title)+'</h3>'+(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]?info(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]):'')+'</div>'+(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]?infoNote(({credit:'ac',correct:'cb',linkemail:'ae'})[m.type]):'')+'</div>'
     +(m.refreshErr
       ?'<div class="err" role="alert">'+tr('m_refreshErr')+'</div><div class="stack">'+bt('btn','retryRefresh()',tr('m_retry'))+bt('chip','giveUpRefresh()',tr('m_continue'))+'</div>'
       :(m.err?'<div class="err" role="alert">'+esc(m.err)+'</div>':'')+body+(m.busy?'<p class="mut" role="status" style="margin:8px 0 0"><span class="mspin" aria-hidden="true"></span>'+tr('m_working')+'</p>':''))
@@ -3112,6 +3287,9 @@ function renderModal(){
   }
   if(!S._pf) S._pf=document.activeElement;
   M.innerHTML=h;
+  if(enteringScheduleDialog&&scheduleMotionOK()){
+    M.querySelector('.modal')?.animate([{opacity:.45,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'translateY(-3px) scale(1.012)',offset:.74},{opacity:1,transform:'none'}],{id:'bmc-schedule-dialog',duration:350,easing:scheduleSpring});
+  }
   if(m.busy) M.querySelectorAll('button').forEach(x=>{x.disabled=true;});
   const first=(m.busy||m.type==='bookingMenu')?null:M.querySelector('input,select,textarea,button:not([disabled])'); if(first&&first.focus) first.focus();
 }
@@ -3173,12 +3351,15 @@ function render(){
   if(SB_KEY.startsWith('PASTE')){A.innerHTML='<div class="card err">'+tr('cfg')+'</div>';return}
   if(!S.ready){A.innerHTML='<div class="card mut">…</div>';return}
   if(S.verify){A.innerHTML=viewVerify(); A.className=''; watchWeekFit(); renderModal(); updateBadges(); document.title=tr('vf_title')+' · BookMyClass'; return}
+  const railFrom=dash&&S.me.teacher&&S.tab==='calendar'&&scheduleMotionOK()&&matchMedia('(min-width:821px)').matches&&!A.querySelector('.shell-schedule')
+    ? A.querySelector('.side-i.on')?.getBoundingClientRect():null;
   A.innerHTML = S.slug ? viewBook()
     : !S.user ? viewLanding()
     : !S.me ? '<div class="card mut">…</div>'
     : (dash||isStud) ? viewDash()
     : viewHome();
   watchWeekFit(); openOnToday(); avPlay(); avMs();
+  if(railFrom) animateScheduleHighlight(A.querySelector('.schedule-rail-selection'),railFrom,true,'bmc-schedule-rail-indicator');
   renderModal(); renderPanel(); updateBadges(); applyTtSearch(); payRefresh(); document.body.classList.toggle('nav-lock',!!S.navOpen); pwaRefresh(); if(S.infoOpen&&!document.querySelector('.inf.on')) S.infoOpen=null; ovSync(); btmFx();
   document.title=(S.slug&&S.t?tr('bookWith')+' '+S.t.display_name+' · ':(dash||isStud)&&NAV[S.tab]?tr(S.tab==='me'&&S.me?.teacher?'tMe':NAV[S.tab][1])+' · ':'')+'BookMyClass';
 }
