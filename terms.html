@@ -2,7 +2,23 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="BookMyClass Terms of Service"><title>Terms of Service | BookMyClass</title>
 <style>
 :root{color-scheme:light;--ink:#17243b;--muted:#5b6880;--line:#e5eaf2;--blue:#1769aa;--bg:#f5f8fc}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}.wrap{max-width:900px;margin:48px auto;padding:0 20px}.doc{background:#fff;border:1px solid var(--line);border-radius:18px;padding:clamp(24px,5vw,56px);box-shadow:0 12px 40px #17243b0a}.brand{font-weight:800;color:var(--blue)}h1{font-size:clamp(2rem,5vw,2.8rem);line-height:1.15;margin:12px 0}h2{font-size:1.25rem;margin:32px 0 8px}p,li{color:#344258}small,.meta{color:var(--muted)}a{color:var(--blue)}ul{padding-left:24px}.notice{background:#f1f7fd;border-left:4px solid var(--blue);padding:14px 18px;border-radius:8px;margin:22px 0}.footer{margin-top:30px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:.92rem}
-</style></head><body><main class="wrap"><article class="doc"><div class="brand">BookMyClass</div><h1>Terms of Service</h1><p class="meta">Effective date: 2 November 2026</p>
+/* Keep this small and self-contained so the page works without network assets. */
+:root{color-scheme:light;--bg:#f3f5ff;--card:#fff;--ink:#1d2340;--mut:#6b7194;--pri:#5b5bf0;--acc:#2fc4b2;--line:#e1e5f6}
+:root[data-theme=dark]{color-scheme:dark;--bg:#12142a;--card:#1c1f3d;--ink:#eef0ff;--mut:#9aa0c8;--line:#2d315a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#12142a;--card:#1c1f3d;--ink:#eef0ff;--mut:#9aa0c8;--line:#2d315a}}
+@media screen{
+  body{color:var(--ink);background:radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--pri) 31%,transparent),transparent 61%),radial-gradient(ellipse at 103% 105%,color-mix(in srgb,var(--acc) 32%,transparent),transparent 61%),var(--bg);background-attachment:fixed}
+  .doc{background:var(--card);background:linear-gradient(141deg,color-mix(in srgb,var(--pri) 13%,var(--card)),var(--card));border-color:color-mix(in srgb,var(--pri) 34%,var(--line));border-block-start-color:light-dark(#fff,color-mix(in srgb,var(--ink) 20%,transparent));box-shadow:0 12px 32px light-dark(rgb(64 64 160/.12),rgb(0 0 0/.32))}
+}
+@media screen{
+  p,li{color:var(--ink)} small,.meta,.footer{color:var(--mut)}
+  a,.brand{color:light-dark(color-mix(in srgb,var(--pri) 78%,var(--ink)),color-mix(in srgb,var(--pri) 38%,var(--ink)));overflow-wrap:anywhere}
+  .notice{background:color-mix(in srgb,var(--pri) 10%,var(--card));border-left:0;border-inline-start:4px solid var(--pri)}
+}
+@media print{body{background:#fff;color:#1d2340}}
+</style>
+<script>try{const t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+</head><body><main class="wrap"><article class="doc"><div class="brand">BookMyClass</div><h1>Terms of Service</h1><p class="meta">Effective date: 2 November 2026</p>
 <p>These Terms of Service (“Terms”) govern your use of BookMyClass, a platform operated by Ahmad Abutalib (“BookMyClass”, “we”, “us” or “our”). BookMyClass helps students and parents discover independent teachers and schedule lessons with them. By accessing or using the platform, you agree to these Terms.</p>
 <div class="notice"><strong>Important:</strong> BookMyClass currently provides booking and scheduling tools only. Students do not pay for lessons through the platform, and BookMyClass does not currently collect lesson fees or commissions.</div>
 <h2>1. What BookMyClass does</h2><p>BookMyClass provides online tools for teacher profiles, availability, lesson options, account access and booking management. We help users arrange lessons; we do not teach the lessons, employ teachers, or act as an educational institution or the agent of any teacher.</p>
