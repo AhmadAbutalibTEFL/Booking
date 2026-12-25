@@ -14,7 +14,18 @@ img{width:72px;height:72px;border-radius:16px}
 h1{font-size:20px;margin:14px 0 6px}p{color:var(--mut);line-height:1.55;margin:6px 0}
 button{margin-top:16px;border:0;border-radius:10px;background:var(--pri);color:#fff;font:inherit;font-weight:600;padding:10px 22px;cursor:pointer}
 .ar{direction:rtl;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+/* Keep this small and self-contained so the page works without network assets. */
+:root{color-scheme:light;--bg:#f3f5ff;--card:#fff;--ink:#1d2340;--mut:#6b7194;--pri:#5b5bf0;--acc:#2fc4b2;--line:#e1e5f6}
+:root[data-theme=dark]{color-scheme:dark;--bg:#12142a;--card:#1c1f3d;--ink:#eef0ff;--mut:#9aa0c8;--line:#2d315a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#12142a;--card:#1c1f3d;--ink:#eef0ff;--mut:#9aa0c8;--line:#2d315a}}
+@media screen{
+  body{color:var(--ink);background:radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--pri) 31%,transparent),transparent 61%),radial-gradient(ellipse at 103% 105%,color-mix(in srgb,var(--acc) 32%,transparent),transparent 61%),var(--bg);background-attachment:fixed}
+  .c{background:var(--card);background:linear-gradient(141deg,color-mix(in srgb,var(--pri) 13%,var(--card)),var(--card));border-color:color-mix(in srgb,var(--pri) 34%,var(--line));border-block-start-color:light-dark(#fff,color-mix(in srgb,var(--ink) 20%,transparent));box-shadow:0 12px 32px light-dark(rgb(64 64 160/.12),rgb(0 0 0/.32))}
+}
+@media print{body{background:#fff;color:#1d2340}}
 </style>
+<script>try{const t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+
 </head>
 <body>
 <main class="c" role="main">
