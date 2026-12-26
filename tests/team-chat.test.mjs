@@ -1,0 +1,191 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:https';
+import { readFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { chromium, devices } from '@playwright/test';
+import sharp from 'sharp';
+import service from '../server/team-chat.cjs';
+import { createRequire } from 'node:module';
+const { createHandler, digest } = service;
+const require = createRequire(import.meta.url);
+const cfg = require('../vercel.json');
+let storage, server, base, dir;
+let invite = randomBytes(32).toString('base64url');
+const screenshotDir = process.env.CHAT_SCREENSHOTS;
+const active = () => `${base}/team-chat/`;
+const link = () => `${active()}#invite=${invite}`;
+const roomHeaders = cfg.headers.find(h=>h.source === '/team-chat/(.*)').headers;
+
+before(async () => {
+  dir = await mkdtemp(join(tmpdir(),'bmc-room-'));
+  storage = new PGlite(); await storage.waitReady;
+  await storage.exec(`create role anon; create role authenticated; create role local_chat_login login;
+    create table public.booking_test (student_contact text);
+    insert into public.booking_test values ('synthetic data only');`);
+  await storage.exec(await readFile('supabase/migrations/20261226020000_team_chat.sql','utf8'));
+  await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
+  await storage.query(`insert into bmc_team_chat.room(id,invite_digest) values (1,$1)`,[digest(invite)]);
+  const db = {
+    query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
+    transaction: f => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return f((sql,args) => tx.query(sql,args)); })
+  };
+  const handler = createHandler(db,{pepper:randomBytes(32).toString('base64url'),ipFor:req => req.headers['x-test-source'] || 'local-browser'});
+  const key = join(dir,'key.pem'), cert = join(dir,'cert.pem');
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
+  server = createServer({key:await readFile(key),cert:await readFile(cert)},async(req,res) => {
+    const path = new URL(req.url,'https://localhost').pathname;
+    if (path === '/api/team-chat') return handler(req,res);
+    const files = {'/team-chat/':['team-chat/index.html','text/html'],'/team-chat/chat.js':['team-chat/chat.js','text/javascript'],
+      '/team-chat/chat.css':['team-chat/chat.css','text/css'],'/favicon.ico':['favicon.ico','image/x-icon'],'/':['index.html','text/html']};
+    const file = files[path];
+    if (!file) { res.statusCode=404; return res.end(); }
+    if (path.startsWith('/team-chat/')) for (const {key,value} of roomHeaders) res.setHeader(key,value);
+    res.setHeader('Content-Type',file[1]); res.end(await readFile(file[0]));
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  base = `https://127.0.0.1:${server.address().port}`;
+});
+after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve));
+  if (storage) await storage.close();
+  if (dir) await rm(dir,{recursive:true,force:true});
+});
+
+test('migration restricts room and booking access to their own roles',async () => {
+  const {rows} = await storage.query(`select cls.relname,cls.relrowsecurity from pg_class cls join pg_namespace ns on ns.oid=cls.relnamespace
+   where ns.nspname='bmc_team_chat' and cls.relkind='r'`);
+  assert.equal(rows.length,6); assert.ok(rows.every(r=>r.relrowsecurity));
+  for (const candidate of ['anon','authenticated','local_chat_login']) {
+    const access = (await storage.query(`select has_table_privilege($1,'bmc_team_chat.message','select') as chat,
+      has_table_privilege($1,'public.booking_test','select') as booking`,[candidate])).rows[0];
+    assert.deepEqual(access,{chat:candidate==='local_chat_login',booking:false});
+  }
+  await assert.rejects(storage.transaction(tx => tx.exec(`set local role anon; select * from bmc_team_chat.message`)),/permission denied/);
+  await assert.rejects(storage.transaction(tx => tx.exec(`set local role local_chat_login; select * from public.booking_test`)),/permission denied/);
+});
+
+test('two-person mobile and desktop room and restricted preview routes', {timeout:120000}, async () => {
+  const browser = await chromium.launch({headless:true});
+  const desktop = await browser.newContext({viewport:{width:1365,height:900},ignoreHTTPSErrors:true,colorScheme:'light'});
+  const phone = await browser.newContext({...devices['iPhone 13'],ignoreHTTPSErrors:true,colorScheme:'light'});
+  const fresh = await browser.newContext({viewport:{width:1100,height:790},ignoreHTTPSErrors:true});
+  const x = await desktop.newPage(), y = await phone.newPage();
+  x.setDefaultTimeout(10000); y.setDefaultTimeout(10000);
+  const issues=[];
+  for (const p of [x,y]) {
+    p.on('pageerror',e => issues.push(e.message));
+    p.on('console',msg => { if (/violates.+Content Security Policy/i.test(msg.text())) issues.push(msg.text()); });
+  }
+  const post = (ctx, action, data={}, extra={}) => ctx.request.post(`${base}/api/team-chat`,{data:{action,...data},headers:{origin:base,...extra}});
+  const get = (ctx, suffix='') => ctx.request.get(`${base}/api/team-chat${suffix}`);
+  const open = async (page,name,pin,returning=false) => {
+    await page.goto(link());
+    if (returning) await page.getByRole('button',{name:'Returning'}).click();
+    await page.getByLabel('Username',{exact:true}).fill(name);
+    await page.getByLabel('4-digit PIN').fill(pin);
+    await page.getByRole('button',{name:returning ? 'Return to room' : 'Create profile'}).click();
+    await page.getByRole('button',{name:'My profile'}).waitFor();
+  };
+  const send = async (page,text) => {
+    await page.getByRole('textbox',{name:'Message',exact:true}).fill(text);
+    await page.getByRole('button',{name:'Send message'}).click();
+    await page.getByText(text,{exact:true}).waitFor();
+  };
+  try {
+    const d = await get(fresh);
+    assert.equal(d.status(),401); assert.match(d.headers()['cache-control'],/no-store/);
+    assert.equal((await get(fresh,'?avatar=1')).status(),401);
+    assert.equal((await post(fresh,'register',{invite,username:'Visitor',pin:'1435'},{origin:'https://other.example'})).status(),403);
+    assert.equal((await post(fresh,'register',{invite:randomBytes(32).toString('base64url'),username:'Visitor',pin:'1435'})).status(),401);
+    await x.goto(active()); await x.getByText('Open the invitation link from your room owner to join.').waitFor();
+    await open(x,'Nadia','0164');
+    assert.equal(new URL(x.url()).hash,'');
+    assert.ok((await desktop.cookies()).some(c => c.name==='__Host-bmc-team' && c.httpOnly && c.secure && c.sameSite==='Strict'));
+    await open(y,'Omar','8320');
+    const memberNames = (await (await get(desktop)).json()).members.map(m=>m.username);
+    assert.deepEqual(memberNames,['Nadia','Omar']);
+    assert.equal((await post(fresh,'register',{invite,username:'nADIA',pin:'1234'})).status(),409);
+    await x.bringToFront();
+    await x.getByRole('button',{name:'2 online'}).waitFor();
+    await x.getByRole('textbox',{name:'Message',exact:true}).fill('Hello team! Let’s use this room for weekly updates.');
+    await y.bringToFront(); await y.getByText('Nadia is typing…',{exact:true}).waitFor();
+    await x.getByRole('button',{name:'Send message'}).click();
+    const hello='Hello team! Let’s use this room for weekly updates.';
+    await y.bringToFront();
+    await y.getByText(hello,{exact:true}).waitFor();
+    await y.getByRole('button',{name:'React to message'}).click();
+    await y.getByRole('button',{name:'Thumbs up',exact:true}).click();
+    await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).waitFor();
+    await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).click();
+    await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).waitFor({state:'hidden'});
+    await y.getByRole('button',{name:'React to message'}).click();
+    await y.getByRole('button',{name:'Thumbs up',exact:true}).click();
+    await x.bringToFront();
+    await x.getByRole('button',{name:'✓✓ Seen by 1'}).waitFor();
+    await x.getByRole('button',{name:'✓✓ Seen by 1'}).click();
+    await x.getByRole('dialog').getByText('Omar',{exact:true}).waitFor();
+    await x.getByRole('button',{name:'Close'}).click();
+    await y.bringToFront();
+    await send(y,'Sounds good. I’ll post the agenda here on Monday.');
+    await x.bringToFront();
+    await send(x,'Perfect. See you all there!');
+    await y.bringToFront();
+    await send(y,'I’ve got the first draft ready for us to review.');
+    await x.bringToFront();
+    await x.getByText('I’ve got the first draft ready for us to review.',{exact:true}).waitFor();
+    const draw = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" fill="#285957"/><circle cx="65" cy="48" r="27" fill="#ffc98d"/><path d="M16 128a49 50 0 0 1 98 0" fill="#e59b86"/><path d="M37 49a28 28 0 0 1 54-13l-18 4-11-10-12 15z" fill="#1e333b"/></svg>`)).png().toBuffer();
+    await x.getByRole('button',{name:'My profile'}).click();
+    await x.getByLabel('Choose a profile picture').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:draw});
+    await x.getByRole('dialog').waitFor({state:'hidden'});
+    await y.bringToFront();
+    await y.locator('.message .avatar img').first().waitFor();
+    await y.waitForFunction(() => [...document.querySelectorAll('.message .avatar img')].some(i=>i.complete && i.naturalWidth===128));
+    const photo = await get(phone,'?avatar=1'); assert.equal(photo.status(),200); assert.equal(photo.headers()['content-type'],'image/webp');
+    if (screenshotDir) {
+      await mkdir(screenshotDir,{recursive:true});
+      await x.bringToFront(); await x.screenshot({path:join(screenshotDir,'Team Room - desktop.png')});
+      await y.bringToFront(); await y.screenshot({path:join(screenshotDir,'Team Room - phone.png')});
+    }
+    await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
+    await y.getByText('Perfect. See you all there!',{exact:true}).waitFor();
+    const z=await fresh.newPage();
+    await open(z,'Omar','8320',true);
+    await z.getByText(hello,{exact:true}).waitFor();
+    const stored=(await (await get(fresh)).json()); assert.equal(stored.me,2);
+    assert.ok(stored.members.find(m=>m.id===2).lastRead >= 1);
+    const pinDb=(await storage.query(`select pin_hash from bmc_team_chat.member where id=2`)).rows[0].pin_hash;
+    assert.match(pinDb,/^[a-f0-9]{32}:[a-f0-9]{64}$/); assert.notEqual(pinDb,'8320');
+    assert.equal((await post(phone,'avatar',{image:'dGhpcyBpcyBub3QgYSBwaG90bw=='})).status(),400);
+    assert.equal((await post(phone,'send',{text:'a'.repeat(2001),clientId:randomUUID()})).status(),400);
+    const clientId = randomUUID();
+    const response = await post(phone,'send',{text:'A plain-text <example> tag stays plain.',clientId}); assert.equal(response.status(),200);
+    assert.equal((await (await post(phone,'send',{text:'A plain-text <example> tag stays plain.',clientId})).json()).id,(await response.json()).id);
+    await y.getByText('A plain-text <example> tag stays plain.',{exact:true}).waitFor();
+    assert.equal(await y.locator('example').count(),0);
+    for (let i=0;i<5;i++) assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':`test-${i}`})).status(),401);
+    assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':'test-other'})).status(),429);
+    const old = invite; invite = randomBytes(32).toString('base64url');
+    await storage.query(`update bmc_team_chat.room set generation=generation+1,invite_digest=$1`,[digest(invite)]);
+    assert.equal((await get(phone)).status(),401); assert.equal((await get(desktop,'?avatar=1')).status(),401);
+    assert.equal((await post(fresh,'login',{invite:old,username:'Nadia',pin:'0164'})).status(),401);
+    await open(z,'Omar','8320',true);
+    await z.getByText(hello,{exact:true}).waitFor();
+    await storage.exec(`update bmc_team_chat.member set last_read=3 where id=2;
+      insert into bmc_team_chat.message(member_id,client_id,body)
+      select 1, gen_random_uuid(), 'Fixture '||n from generate_series(1,56) as n;`);
+    await z.reload(); await z.getByRole('button',{name:'Next unread ↓'}).waitFor();
+    assert.equal(await z.getByText('Fixture 56',{exact:true}).count(),0);
+    await z.getByRole('button',{name:'Next unread ↓'}).click();
+    await z.getByText('Fixture 56',{exact:true}).waitFor();
+    await z.getByRole('button',{name:'My profile'}).click(); await z.getByRole('button',{name:'Sign out'}).click();
+    await z.getByText('Signed out. Open the current invitation link to return.').waitFor(); assert.equal((await get(fresh)).status(),401);
+    const home = await desktop.request.get(`${base}/`);
+    assert.equal(home.status(),200); assert.match(await home.text(),/BookMyClass/); assert.ok(!home.headers()['content-security-policy']);
+    assert.deepEqual(issues,[]);
+  } finally { await browser.close(); }
+});
