@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#143644">
+  <title>Team Room · BookMyClass</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/team-chat/chat.css">
+  <script defer src="/team-chat/chat.js"></script>
+</head>
+<body>
+  <main class="workspace" aria-label="BookMyClass Team Room">
+    <section id="welcome" class="welcome">
+      <div class="welcome-card">
+        <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H5l1.2-3.1A7 7 0 1 1 20 11Z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg></div>
+        <p class="eyebrow">BOOKMYCLASS · PRIVATE WORKSPACE</p>
+        <h1>Team Room</h1>
+        <p class="intro" id="gateCopy">Checking room access…</p>
+        <div id="entry" hidden>
+          <div class="segmented" aria-label="Room access"><button id="newMode" type="button" aria-pressed="true">First visit</button><button id="returnMode" type="button" aria-pressed="false">Returning</button></div>
+          <form id="join">
+            <label for="username">Username</label><input id="username" maxlength="48" autocomplete="username" required placeholder="e.g. Layla" dir="auto">
+            <label for="pin">4-digit PIN</label><input id="pin" type="password" pattern="[0-9]{4}" inputmode="numeric" maxlength="4" autocomplete="new-password" required placeholder="••••">
+            <button id="joinButton" class="primary" type="submit">Create profile</button>
+          </form>
+          <p class="hint">Anyone with the current invite can join and see room history. Only share it with your team.</p>
+        </div>
+        <p id="gateError" class="error" role="status"></p>
+      </div>
+    </section>
+    <section id="room" class="room" aria-label="Team Room" hidden>
+      <aside class="sidebar" aria-label="Room members">
+        <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H5l1.2-3.1A7 7 0 1 1 20 11Z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg></div><div><strong>Team Room</strong><small>BOOKMYCLASS</small></div></div>
+        <div class="side-heading"><h2>People</h2><span id="peopleCount"></span></div>
+        <ul id="people"></ul>
+        <p class="side-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg> Invite-only room</p>
+      </aside>
+      <div class="chat">
+        <header class="topbar">
+          <div class="mobile-mark mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H5l1.2-3.1A7 7 0 1 1 20 11Z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg></div>
+          <div class="topcopy"><h2>Team Room</h2><button id="peopleButton" type="button"><span class="presence-dot"></span><span id="onlineText">Connecting…</span></button></div>
+          <button id="profileButton" class="icon-button profile-button" type="button" aria-label="My profile" title="My profile"></button>
+        </header>
+        <div class="history" id="history" role="region" aria-label="Message history" tabindex="0">
+          <button id="older" class="load-more" type="button" hidden>Load older messages</button>
+          <div id="empty" class="empty" hidden><div class="date-label">THE START OF YOUR CHAT</div><h3>Hi, team.</h3><p>Send a message to get the conversation going.</p></div>
+          <ol id="messages" aria-label="Messages"></ol>
+        </div>
+        <div id="navigation" class="navigation" hidden><button id="next" class="jump" type="button" hidden>Next unread ↓</button><button id="jump" class="jump" type="button">↓ New messages</button></div>
+        <form id="composer" class="composer">
+          <div class="activity"><span id="typing" role="status"></span><span id="status" role="status"></span></div>
+          <div class="compose-row"><label for="text" class="visually-hidden">Message</label><textarea id="text" placeholder="Write a message…" rows="1" maxlength="2000" dir="auto" enterkeyhint="send"></textarea><button class="send" id="send" aria-label="Send message" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 17-6-6 17-3-8-8-3Z"/><path d="m11 13 4-4"/></svg></button></div>
+        </form>
+      </div>
+    </section>
+    <dialog id="dialog" aria-labelledby="dialogTitle"><section class="dialog-card"><div class="dialog-heading"><h2 id="dialogTitle"></h2><form method="dialog"><button class="icon-button close" aria-label="Close" type="submit">×</button></form></div><div id="dialogBody"></div></section></dialog>
+  </main>
+</body>
+</html>
