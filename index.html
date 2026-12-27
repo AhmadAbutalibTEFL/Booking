@@ -54,6 +54,7 @@ textarea{min-height:80px;resize:vertical}
 a.btn{display:block;text-align:center;text-decoration:none;margin-top:10px}
 .mut{color:var(--mut);font-size:14px;line-height:1.5}
 .err{background:var(--danger-bg);color:var(--danger);padding:10px 12px;border-radius:10px;margin-bottom:10px;font-size:14px}
+.dup{background:#fff8e6;border:1px solid #f0d79a;color:#6d4c00;padding:10px 12px;border-radius:10px;margin:0 0 10px;font-size:14px}.dup>b{display:block;margin-bottom:4px}.dup ul{margin:0;padding-inline-start:18px}.dup li{margin:2px 0}:root[data-theme=dark] .dup{background:#33290f;border-color:#5e4a1a;color:#f2dc9b}
 .okb{background:#e3f8ef;color:#0b6b47;padding:10px 12px;border-radius:10px;margin-bottom:10px;font-size:14px}
 .ok{text-align:center}.ok .big{font-size:44px}
 .bk{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
@@ -628,6 +629,7 @@ const T = {
   len:'Lesson length',min:'min',day:'Choose a day',time:'Choose a time',pickDay:'Select a day…',pickTime:'Select a time…',
   tz:'Times shown in your time zone',none:'No free times in the selected range.',noTypes:'This teacher hasn’t set up lessons yet.',
   details:'Lesson details',name:'Student’s full name',phone:'WhatsApp number (optional)',book:'Confirm booking',needName:'Please enter the student’s name.',
+  dupTitle:'You already have a lesson that day',dupByYou:'booked by you on {d}',dupByYouND:'booked by you',dupByTeacher:'booked for you by the teacher on {d}',dupByTeacherND:'booked for you by the teacher',dupAsk:'Do you want to confirm another lesson?',dupConfirm:'Yes, book another lesson',
   taken:'Sorry, that time was just taken or is no longer available. Please pick another.',tooSoon:'Please choose a time at least 8 hours from now.',
   done:'You’re booked!',link:'Join link',wa:'Send details on WhatsApp',gcal:'Add to Google Calendar',out:'Sign out',in:'Sign in',lang:'العربية',again:'Book another lesson',
   cfg:'Setup needed: add your Supabase key in index.html.',hi:'Signed in as',waMsg:'Hello! I booked a lesson on BookMyClass:',
@@ -692,6 +694,7 @@ const T = {
   len:'مدة الحصة',min:'دقيقة',day:'اختر اليوم',time:'اختر الوقت',pickDay:'اختر يومًا…',pickTime:'اختر وقتًا…',
   tz:'الأوقات معروضة حسب منطقتك الزمنية',none:'لا توجد أوقات متاحة في الفترة المحددة.',noTypes:'لم يُعدّ المعلم حصصه بعد.',
   details:'تفاصيل الحصة',name:'الاسم الكامل للطالب',phone:'رقم واتساب (اختياري)',book:'تأكيد الحجز',needName:'يرجى إدخال اسم الطالب.',
+  dupTitle:'لديك حصة محجوزة في هذا اليوم بالفعل',dupByYou:'حجزتها بنفسك يوم {d}',dupByYouND:'حجزتها بنفسك',dupByTeacher:'حجزها لك المعلم يوم {d}',dupByTeacherND:'حجزها لك المعلم',dupAsk:'هل ترغب في تأكيد حصة أخرى؟',dupConfirm:'نعم، احجز حصة أخرى',
   taken:'عذرًا، هذا الوقت لم يعد متاحًا. يرجى اختيار وقت آخر.',tooSoon:'يرجى اختيار موعد يبعد عن الوقت الحالي ثماني ساعات على الأقل.',
   done:'تم الحجز بنجاح!',link:'رابط الحصة',wa:'أرسل التفاصيل عبر واتساب',gcal:'أضف إلى تقويم Google',out:'تسجيل الخروج',in:'تسجيل الدخول',lang:'English',again:'احجز حصة أخرى',
   cfg:'مطلوب إعداد: أضف مفتاح Supabase في index.html.',hi:'مسجل الدخول باسم',waMsg:'مرحبًا! لقد حجزت حصة عبر BookMyClass:',
@@ -1772,6 +1775,7 @@ function toUtc(d,t,tz){const[Y,M,D]=d.split('-').map(Number),[h,m]=t.split(':').
 const fT = ms => new Date(ms).toLocaleTimeString(loc(),{hour:'numeric',minute:'2-digit'});
 const fD = k => new Date(k+'T12:00').toLocaleDateString(loc(),{weekday:'short',day:'numeric',month:'short'});
 const fF = ms => new Date(ms).toLocaleString(loc(),{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
+const fBooked = ms => new Date(ms).toLocaleDateString(loc(),{day:'numeric',month:'short',year:'numeric'});
 const tn = x => (lang==='ar' && x.name_ar) ? x.name_ar : x.name;
 const wdName = i => new Date(2024,0,7+i).toLocaleDateString(loc(),{weekday:'long'});
 function esc(s) {
@@ -1796,7 +1800,7 @@ async function loadMine(){
   if(!S.user){S.mine=[];S.minePast=[];return}
   try{await sb.rpc('maintain_my_recurring_bookings')}catch(e){console.warn('Recurring schedule refresh failed',e)}
   const r = await sb.from('bookings')
-    .select('id,student_name,contact_phone,notes,starts_at,teacher_id,session_type_id,series_id,session_types(duration_min,name,name_ar),teachers(display_name,slug,classroom_enabled)')
+    .select('id,student_name,contact_phone,notes,starts_at,created_at,teacher_id,booker_id,booking_source,linked_from_booker,session_type_id,series_id,session_types(duration_min,name,name_ar),teachers(display_name,slug,classroom_enabled)')
     .eq('booker_id',S.user.id).eq('status','confirmed').gte('starts_at',new Date().toISOString()).order('starts_at');
   S.mine = r.data || [];
   loadCreditFlags();
@@ -1812,6 +1816,26 @@ async function loadMine(){
       .order('starts_at',{ascending:false}).limit(30);
     S.minePastErr = !!h.error; S.minePast = h.data || [];
   }catch(e){S.minePast=[];S.minePastErr=true}
+}
+/* Same-day warning: lessons the student already has on a day, so a second one is
+   never booked by accident. Read from the student's own bookings (already loaded);
+   a lesson the teacher booked for them counts as "booked for you by the teacher". */
+function dayClash(ms){
+  if(!S.user||!S.mine||!S.mine.length||!ms) return [];
+  const k=new Date(ms).toLocaleDateString('en-CA'), skip=S.rs&&S.rs.id;
+  return S.mine.filter(b=>b.id!==skip&&new Date(Date.parse(b.starts_at)).toLocaleDateString('en-CA')===k)
+    .sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
+}
+function clashHtml(list){
+  const me=S.user&&S.user.id, tid=S.t&&S.t.id;
+  const rows=list.map(b=>{
+    const byMe=b.booker_id===me&&b.booking_source!=='teacher'&&!b.linked_from_booker;
+    const d=b.created_at?fBooked(Date.parse(b.created_at)):'';
+    const who=(b.teachers&&b.teachers.display_name&&b.teacher_id!==tid)?' · '+esc(b.teachers.display_name):'';
+    const k=(byMe?'dupByYou':'dupByTeacher')+(d?'':'ND');
+    return '<li><bdi>'+fT(Date.parse(b.starts_at))+'</bdi>'+who+' · '+(d?tr(k).replace('{d}',d):tr(k))+'</li>';
+  }).join('');
+  return '<div class="dup" role="status"><b>'+tr('dupTitle')+'</b><ul>'+rows+'</ul><p style="margin:6px 0 0">'+tr('dupAsk')+'</p></div>';
 }
 async function loadMe(){
   if(!S.user){S.me=null;return}
@@ -2517,9 +2541,10 @@ function viewBook(){
     h+='</div>';
   }
   if(S.slot){
-    h+='<div class="card" id="bkDetails"><h2>'+tr('details')+'</h2>'+(S.err?'<div class="err">'+esc(S.err)+'</div>':'')+'<p><b>'+fF(S.slot)+'</b> · '+S.ty.duration_min+' '+tr('min')+'</p>';
+    const dup=S.teacherBooking?[]:dayClash(S.slot);
+    h+='<div class="card" id="bkDetails"><h2>'+tr('details')+'</h2>'+(S.err?'<div class="err">'+esc(S.err)+'</div>':'')+'<p><b>'+fF(S.slot)+'</b> · '+S.ty.duration_min+' '+tr('min')+'</p>'+(dup.length?clashHtml(dup):'');
     h+=S.rs?'<button class="btn" id="rsBtn" onclick="doResched()">'+tr('confirmNew')+'</button>'
-      :!S.user?'<button class="btn" onclick="signIn()">'+tr('login')+'</button><p class="mut" style="margin:8px 0 0">'+tr('signAtEnd')+'</p>':(S.teacherBooking?'<input id="sn" list="knownStudents" oninput="fillKnown(this)" placeholder="'+tr('existingStudent')+'">':stuField())+'<datalist id="knownStudents">'+(S.teacherBooking?[...new Set(S.dBk.map(b=>b.student_name).filter(Boolean))].sort().map(n=>'<option value="'+esc(n)+'">').join(''):'')+'</datalist><input id="ph" type="tel" placeholder="'+tr('phone')+'" value="'+(S.teacherBooking?'':esc(stuGet().phone||''))+'">'+((S.t&&S.t.allow_forever_booking)?'<label class="mut">'+tr('recurringChoice')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringWeekly" value="weekly" onchange="document.getElementById(\'recurrenceCountWrap\').hidden=true"> '+tr('weeklyRecurring')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringFixed" value="fixed" checked onchange="document.getElementById(\'recurrenceCountWrap\').hidden=false"> '+tr('fixedCount')+'</label><div id="recurrenceCountWrap"><label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small></div><p class="mut">'+tr('recurringHintOpen')+'</p>':'<label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small><p class="mut">'+tr('recurringHint')+'</p>')+(S.teacherBooking?payPickHtml():'')+(S.user?'<button class="btn" onclick="book()">'+tr('book')+'</button>':'<button class="btn" onclick="signIn()">'+tr('login')+'</button><p class="mut" style="margin:8px 0 0">'+tr('signAtEnd')+'</p>');
+      :!S.user?'<button class="btn" onclick="signIn()">'+tr('login')+'</button><p class="mut" style="margin:8px 0 0">'+tr('signAtEnd')+'</p>':(S.teacherBooking?'<input id="sn" list="knownStudents" oninput="fillKnown(this)" placeholder="'+tr('existingStudent')+'">':stuField())+'<datalist id="knownStudents">'+(S.teacherBooking?[...new Set(S.dBk.map(b=>b.student_name).filter(Boolean))].sort().map(n=>'<option value="'+esc(n)+'">').join(''):'')+'</datalist><input id="ph" type="tel" placeholder="'+tr('phone')+'" value="'+(S.teacherBooking?'':esc(stuGet().phone||''))+'">'+((S.t&&S.t.allow_forever_booking)?'<label class="mut">'+tr('recurringChoice')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringWeekly" value="weekly" onchange="document.getElementById(\'recurrenceCountWrap\').hidden=true"> '+tr('weeklyRecurring')+'</label><label class="ck"><input type="radio" name="recurrenceMode" id="recurringFixed" value="fixed" checked onchange="document.getElementById(\'recurrenceCountWrap\').hidden=false"> '+tr('fixedCount')+'</label><div id="recurrenceCountWrap"><label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small></div><p class="mut">'+tr('recurringHintOpen')+'</p>':'<label class="mut">'+tr('recurrenceCount')+'</label><input id="recurrenceCount" type="number" min="1" max="'+maxCnt()+'" value="8"><small class="mut">'+tr('m_countHint').replace('{n}',maxCnt())+'</small><p class="mut">'+tr('recurringHint')+'</p>')+(S.teacherBooking?payPickHtml():'')+(S.user?'<button class="btn" onclick="book()">'+tr(dup.length?'dupConfirm':'book')+'</button>':'<button class="btn" onclick="signIn()">'+tr('login')+'</button><p class="mut" style="margin:8px 0 0">'+tr('signAtEnd')+'</p>');
     h+='</div>';
   } else if(S.err) h+='<div class="card err">'+esc(S.err)+'</div>';
   return h;
