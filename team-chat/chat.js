@@ -224,7 +224,10 @@ function messageNode(message, previous) {
   if (message.deletedAt) {
     bubble.append(el('p','message-text deleted-text','This message was deleted'));
   } else {
-    const text = el('p','message-text',message.body); text.dir='auto'; bubble.append(text);
+    if (message.file) bubble.append(fileNode(message));
+    if (!message.file || (message.body && message.body !== message.file.name)) {
+      const text = el('p','message-text',message.body || ''); text.dir='auto'; bubble.append(text);
+    }
   }
   const time = el('time','',stamp.format(new Date(message.sentAt))); time.dateTime = message.sentAt;
   const foot = el('div','foot'); foot.append(time);
@@ -258,6 +261,41 @@ function messageNode(message, previous) {
     return [dateLi,li];
   }
   return [li];
+}
+function fileUrl(file) { return `${api}?file=${file.id}`; }
+function sizeText(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024*1024) return `${Math.round(bytes/1024)} KB`;
+  return `${(bytes/1024/1024).toFixed(1)} MB`;
+}
+function fileNode(message) {
+  const file = message.file;
+  if (/^image\//.test(file.mime)) {
+    const button = el('button','image-open'); button.type = 'button';
+    button.setAttribute('aria-label',`Open picture ${file.name}`);
+    const img = el('img','msg-image'); img.alt = file.name; img.loading = 'lazy';
+    img.width = file.width || 320; img.height = file.height || 240;
+    img.src = fileUrl(file);
+    button.append(img);
+    button.addEventListener('click',() => {
+      const box = el('div','viewer');
+      const big = el('img','viewer-image'); big.src = fileUrl(file); big.alt = file.name;
+      const link = el('a','subtle','Download'); link.href = fileUrl(file); link.download = file.name;
+      box.append(big,link);
+      dialog(file.name,box);
+    });
+    return button;
+  }
+  if (/^audio\//.test(file.mime)) {
+    const wrap = el('div','voice-note');
+    const audio = el('audio'); audio.controls = true; audio.preload = 'metadata'; audio.src = fileUrl(file);
+    wrap.append(audio);
+    if (file.duration) wrap.append(el('span','secondary',`${Math.round(file.duration/1000)}s`));
+    return wrap;
+  }
+  const card = el('a','file-card'); card.href = fileUrl(file); card.download = file.name;
+  card.append(el('span','file-name',file.name),el('span','file-size',sizeText(file.size)));
+  return card;
 }
 function actionsDialog(message) {
   const box = el('div','actions');
@@ -794,6 +832,71 @@ async function joinInvite() {
     else $('status').textContent = error.message;
   }
 }
+async function base64FromBlob(blob) {
+  const buffer = await blob.arrayBuffer();
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+}
+async function compressPicture(file) {
+  const image = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be opened. Try JPEG or PNG.'); });
+  try {
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const canvas = el('canvas');
+    canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    let quality = 0.85, dataUrl = canvas.toDataURL('image/jpeg', quality);
+    while (dataUrl.length > 3.6 * 1024 * 1024 && quality > 0.45) { quality -= 0.15; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+    return { mime: 'image/jpeg', data: dataUrl.split(',')[1], name: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg' };
+  } finally { image.close(); }
+}
+async function uploadFile(file) {
+  if (!file || !group) return;
+  $('status').textContent = 'Uploading…';
+  try {
+    let payload;
+    if (/^image\//.test(file.type)) payload = await compressPicture(file);
+    else {
+      if (file.size > 3 * 1024 * 1024) throw new Error(`Files up to 3 MB. This one is ${sizeText(file.size)}.`);
+      payload = { mime: file.type || 'application/octet-stream', data: await base64FromBlob(file), name: file.name };
+    }
+    await call('attach',{group:activeId,...payload,clientId:crypto.randomUUID(),...(replyTarget ? {replyTo:replyTarget.id} : {})});
+    clearReply(); $('status').textContent = ''; pinned = true;
+    if (rangePaused) await latest(); else refreshSoon();
+  } catch (error) { $('status').textContent = error.message; }
+}
+$('attachButton').addEventListener('click',() => $('fileInput').click());
+$('fileInput').addEventListener('change',async e => { const file = e.target.files[0]; e.target.value = ''; await uploadFile(file); });
+let recorder = null, recorded = [], recordStart = 0;
+$('voiceButton').addEventListener('click',async () => {
+  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+  if (!group) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    recorder = new MediaRecorder(stream);
+    recorded = []; recordStart = Date.now();
+    recorder.addEventListener('dataavailable',e => { if (e.data.size) recorded.push(e.data); });
+    recorder.addEventListener('stop',async () => {
+      stream.getTracks().forEach(t => t.stop());
+      $('voiceButton').classList.remove('recording');
+      const blob = new Blob(recorded,{type:recorder.mimeType || 'audio/webm'});
+      recorder = null;
+      if (blob.size < 800) { $('status').textContent = 'That recording was too short.'; return; }
+      if (blob.size > 3 * 1024 * 1024) { $('status').textContent = 'That recording is too long. Keep it under 3 MB.'; return; }
+      $('status').textContent = 'Sending voice note…';
+      try {
+        await call('attach',{group:activeId,name:'Voice note.webm',mime:'audio/webm',data:await base64FromBlob(blob),
+          duration:Date.now()-recordStart,clientId:crypto.randomUUID()});
+        $('status').textContent = ''; pinned = true;
+        if (rangePaused) await latest(); else refreshSoon();
+      } catch (error) { $('status').textContent = error.message; }
+    });
+    recorder.start();
+    $('voiceButton').classList.add('recording');
+    $('status').textContent = 'Recording… tap the microphone to send.';
+  } catch { $('status').textContent = 'The microphone is not available here.'; }
+});
 (async () => {
   try {
     const data = await call();

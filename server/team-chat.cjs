@@ -14,6 +14,17 @@ const textLimit = 2000;
 const nameLimit = 60;
 const descriptionLimit = 300;
 const groupCap = 40;
+const fileLimit = 3 * 1024 * 1024;
+const fileKinds = {
+  'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'image/gif': 'image',
+  'application/pdf': 'file', 'text/plain': 'file',
+  'application/msword': 'file',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'file',
+  'application/vnd.ms-excel': 'file',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'file',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'file',
+  'audio/webm': 'voice', 'audio/ogg': 'voice', 'audio/mp4': 'voice', 'audio/mpeg': 'voice'
+};
 const groupMemberCap = 60;
 const permissionKeys = ['send', 'add', 'edit_info', 'remove', 'pin', 'delete_others', 'invite', 'manage_admins'];
 const defaultPermissions = { send: 'all', add: 'all', edit_info: 'admins', remove: 'admins', pin: 'all', delete_others: 'admins', invite: 'all', manage_admins: 'admins' };
@@ -60,7 +71,7 @@ function json(res, status, data) {
 }
 async function bodyFrom(req) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) throw issue(415, 'JSON required.');
-  const limit = 105000;
+  const limit = 4400000;
   if (Number(req.headers['content-length']) > limit) throw issue(413, 'That upload is too large.');
   let body = req.body;
   if (body === undefined) {
@@ -259,24 +270,28 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     if (after) { extra = 'and m.id > $3'; params.push(after); }
     if (anchor) { extra = 'and m.id >= $3'; params.push(anchor); }
     const { rows: fetched } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",
-        m.reply_to as "replyTo",m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind
-      from ${table('message')} m
+        m.reply_to as "replyTo",m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,
+        a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
+        a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
+      from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
       where m.group_id=$1 and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$2)
         ${extra}
       order by m.id ${after || anchor ? 'asc' : 'desc'} limit ${pageSize + 1}`, params);
     const hasMore = fetched.length > pageSize;
-    const messages = fetched.slice(0, pageSize).sort((a, b) => a.id - b.id)
-      .map(m => ({ ...m, body: m.deletedAt ? null : m.body }));
+    const messages = fetched.slice(0, pageSize).sort((a, b) => a.id - b.id).map(shape);
     const first = messages[0]?.id;
     const older = first ? (await tq(`select exists(select 1 from ${table('message')} m where m.group_id=$1 and m.id < $2) as value`, [active.id, first])).rows[0].value : false;
     const clientIds = (url.searchParams.get('visible') || '').split(',').slice(0, 80).map(integer).filter(Boolean);
     // Edited or deleted messages are older than the newest id, so refresh the ones on screen.
     const watched = clientIds.filter(watchedId => !messages.some(m => m.id === watchedId));
     if (watched.length) {
-      const rows = (await tq(`select id,member_id as "memberId",body,sent_at as "sentAt",reply_to as "replyTo",
-          edited_at as "editedAt",deleted_at as "deletedAt",kind from ${table('message')}
-        where group_id=$1 and id=any($2::int[])`, [active.id, watched])).rows;
-      for (const row of rows) messages.push({ ...row, body: row.deletedAt ? null : row.body });
+      const rows = (await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
+          m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,
+          a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
+          a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
+        from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
+        where m.group_id=$1 and m.id=any($2::int[])`, [active.id, watched])).rows;
+      for (const row of rows) messages.push(shape(row));
     }
     const ids = [...new Set([...messages.map(m => m.id), ...clientIds])];
     const votes = ids.length ? (await tq(`select message_id as "messageId",member_id as "memberId",emoji
@@ -291,6 +306,12 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     }
     return { me: id, profile, groups, group, members, messages, votes, replyTo,
       older, moreNew: Boolean((after || anchor) && hasMore) };
+  }
+  function shape(row) {
+    const file = row.fileId ? { id: row.fileId, name: row.fileName, mime: row.fileMime, size: row.fileSize,
+      width: row.fileWidth, height: row.fileHeight, duration: row.fileDuration } : null;
+    const { fileId, fileName, fileMime, fileSize, fileWidth, fileHeight, fileDuration, ...rest } = row;
+    return { ...rest, body: row.deletedAt ? null : row.body, file: row.deletedAt ? null : file };
   }
   async function imageFrom(value, tooLarge) {
     if (value === null) return null;
@@ -322,7 +343,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     }
     // Expensive decoding outside DB locks, but only after a valid session and rate check.
     const limits = { avatar: [12, 3600], send: [30, 60], react: [45, 60], presence: [65, 60], edit: [30, 60],
-      delete: [30, 60], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
+      delete: [30, 60], attach: [24, 600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
       add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600] };
     const rule = Object.hasOwn(limits, body.action) ? limits[body.action] : null;
     if (!rule) throw issue(400, 'Unknown room action.');
@@ -349,6 +370,48 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
           on conflict(member_id,client_id) do nothing returning id`, [id, body.clientId, text, group.id, replyTo || null]);
         await tq(`update ${table('group_member')} set typing_until=null where group_id=$1 and member_id=$2`, [group.id, id]);
         return { id: sent.rows[0]?.id || (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id };
+      }
+      if (body.action === 'attach') {
+        const group = await membership(tq, body.group, id);
+        if (!can(group.role, group.permissions, 'send')) throw issue(403, 'Only administrators can send messages here.');
+        const kind = fileKinds[body.mime];
+        if (!kind) throw issue(400, 'That file type is not supported here.');
+        if (typeof body.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.data) || body.data.length > Math.ceil(fileLimit * 4 / 3) + 4) {
+          throw issue(413, 'That file is too large. Files up to 3 MB are supported.');
+        }
+        const raw = Buffer.from(body.data, 'base64');
+        if (!raw.length || raw.length > fileLimit) throw issue(413, 'That file is too large. Files up to 3 MB are supported.');
+        const cleanName = (typeof body.name === 'string' ? body.name : 'file').normalize('NFKC').replace(/[\u0000-\u001F\u007F/\\]/gu, ' ').trim().slice(0, 120) || 'file';
+        const caption = typeof body.caption === 'string' ? body.caption.trim().slice(0, textLimit) : '';
+        if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(caption)) throw issue(400, 'Use plain text for the caption.');
+        if (typeof body.clientId !== 'string' || !uuidPattern.test(body.clientId)) throw issue(400, 'Missing message reference.');
+        const replyTo = body.replyTo ? integer(body.replyTo) : 0;
+        if (replyTo && !(await tq(`select id from ${table('message')} where id=$1 and group_id=$2`, [replyTo, group.id])).rows.length) {
+          throw issue(400, 'That message is no longer in this group.');
+        }
+        let bytes = raw, mime = body.mime, width = null, height = null;
+        if (kind === 'image' && mime !== 'image/gif') {
+          try {
+            const pipeline = sharp(raw, { limitInputPixels: 40000000 }).rotate()
+              .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 });
+            const info = await pipeline.toBuffer({ resolveWithObject: true });
+            bytes = info.data; mime = 'image/webp'; width = info.info.width; height = info.info.height;
+          } catch { throw issue(400, 'That picture could not be read. Try JPEG or PNG.'); }
+        }
+        if (bytes.length > fileLimit) throw issue(413, 'That picture is still too large after shrinking. Try another one.');
+        const duration = kind === 'voice' ? Math.min(Math.max(integer(body.duration) || 0, 0), 600000) : null;
+        await tq(`select pg_advisory_xact_lock(638797001)`);
+        const inserted = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,reply_to,kind)
+          values ($1,$2,$3,$4,$5,$6) on conflict(member_id,client_id) do nothing returning id`,
+        [id, body.clientId, caption || cleanName, group.id, replyTo || null, kind]);
+        const messageId = inserted.rows[0]?.id
+          || (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id;
+        if (inserted.rows.length) {
+          await tq(`insert into ${table('attachment')}(message_id,name,mime,size,bytes,width,height,duration_ms)
+            values ($1,$2,$3,$4,$5,$6,$7,$8)`, [messageId, cleanName, mime, bytes.length, bytes, width, height, duration]);
+          await tq(`update ${table('group_member')} set typing_until=null where group_id=$1 and member_id=$2`, [group.id, id]);
+        }
+        return { id: messageId };
       }
       if (body.action === 'react') {
         const message = integer(body.message);
@@ -555,6 +618,18 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         if (!photo) throw issue(404, 'No profile picture.');
         res.setHeader('Content-Type', 'image/webp');
         return res.end(Buffer.from(photo));
+      }
+      if (url.searchParams.has('file')) {
+        const fileId = integer(url.searchParams.get('file'));
+        const file = await authorized(req, async (tq, id) => (await tq(`select a.bytes,a.mime,a.name from ${table('attachment')} a
+          join ${table('message')} m on m.id=a.message_id
+          join ${table('group_member')} gm on gm.group_id=m.group_id and gm.member_id=$2
+          where a.id=$1 and m.deleted_at is null`, [fileId, id])).rows[0]);
+        if (!file) throw issue(404, 'That file is not here.');
+        res.setHeader('Content-Type', file.mime);
+        res.setHeader('Content-Disposition', `${/^(image|audio)\//.test(file.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`);
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        return res.end(Buffer.from(file.bytes));
       }
       if (url.searchParams.has('gavatar')) {
         const groupId = integer(url.searchParams.get('gavatar'));

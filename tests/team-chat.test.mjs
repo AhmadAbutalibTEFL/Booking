@@ -30,6 +30,7 @@ before(async () => {
   await storage.exec(await readFile('supabase/migrations/20261226020000_team_chat.sql','utf8'));
   await storage.query(`insert into bmc_team_chat.room(id,invite_digest) values (1,$1)`,[digest(invite)]);
   await storage.exec(await readFile('supabase/migrations/20261228020000_team_chat_groups.sql','utf8'));
+  await storage.exec(await readFile('supabase/migrations/20261228030000_team_chat_media.sql','utf8'));
   await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
   const db = {
     query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
@@ -60,9 +61,9 @@ after(async () => {
 test('migration restricts room and booking access to their own roles',async () => {
   const {rows} = await storage.query(`select cls.relname,cls.relrowsecurity from pg_class cls join pg_namespace ns on ns.oid=cls.relnamespace
    where ns.nspname='bmc_team_chat' and cls.relkind='r'`);
-  assert.equal(rows.length,10); assert.ok(rows.every(r=>r.relrowsecurity));
+  assert.equal(rows.length,11); assert.ok(rows.every(r=>r.relrowsecurity));
   for (const candidate of ['anon','authenticated','local_chat_login']) {
-    for (const table of ['message','chat_group','group_member','group_log','message_hidden']) {
+    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment']) {
       const access = (await storage.query(`select has_table_privilege($1,$2,'select') as chat,
         has_table_privilege($1,'public.booking_test','select') as booking`,[candidate,`bmc_team_chat.${table}`])).rows[0];
       assert.deepEqual(access,{chat:candidate==='local_chat_login',booking:false});
@@ -160,6 +161,24 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await y.locator('.message .avatar img').first().waitFor();
     await y.waitForFunction(() => [...document.querySelectorAll('.message .avatar img')].some(i=>i.complete && i.naturalWidth===128));
     const photo = await get(phone,'?avatar=1'); assert.equal(photo.status(),200); assert.equal(photo.headers()['content-type'],'image/webp');
+    // Pictures, documents and their access rules
+    const picture = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#cfe8dd"/><circle cx="450" cy="300" r="180" fill="#126f61"/></svg>`)).png().toBuffer();
+    await x.bringToFront();
+    await x.setInputFiles('#fileInput',{name:'plan.png',mimeType:'image/png',buffer:picture});
+    await x.locator('.msg-image').first().waitFor();
+    await x.setInputFiles('#fileInput',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Agenda for Monday')});
+    await x.locator('.file-card').first().waitFor();
+    await y.bringToFront();
+    await y.locator('.msg-image').first().waitFor();
+    await y.locator('.file-card').first().waitFor();
+    const imageSrc = await y.locator('.msg-image').first().getAttribute('src');
+    const served = await get(phone,imageSrc.replace('/api/team-chat',''));
+    assert.equal(served.status(),200); assert.equal(served.headers()['content-type'],'image/webp');
+    const anonymous = await browser.newContext({ignoreHTTPSErrors:true});
+    assert.equal((await get(anonymous,imageSrc.replace('/api/team-chat',''))).status(),401);
+    await anonymous.close();
+    assert.equal((await post(phone,'attach',{group:1,name:'big.pdf',mime:'application/pdf',data:Buffer.alloc(3300000).toString('base64'),clientId:randomUUID()})).status(),413);
+    assert.equal((await post(phone,'attach',{group:1,name:'bad.exe',mime:'application/x-msdownload',data:'QQ==',clientId:randomUUID()})).status(),400);
     await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
     await msg(y,'Perfect. See you all there!').waitFor();
     const z=await fresh.newPage();

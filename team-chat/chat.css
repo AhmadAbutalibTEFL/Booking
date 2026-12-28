@@ -1202,3 +1202,71 @@ dialog::backdrop {
 .topbar #groupInfoButton:hover {
   color: var(--teal);
 }
+.msg-image {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  border-radius: 12px;
+  margin: 2px 0 4px;
+  background: var(--canvas);
+}
+.image-open {
+  border: 0;
+  padding: 0;
+  background: none;
+  display: block;
+  max-width: 100%;
+}
+.viewer {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.viewer-image {
+  max-width: 100%;
+  max-height: 70dvh;
+  border-radius: 12px;
+}
+.voice-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+.voice-note audio {
+  max-width: 230px;
+  height: 34px;
+}
+.file-card {
+  display: grid;
+  gap: 2px;
+  padding: 9px 11px;
+  margin: 2px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+  text-decoration: none;
+  color: inherit;
+  min-width: 170px;
+}
+.file-name {
+  font-weight: 650;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-size {
+  font-size: 11px;
+  color: var(--quiet);
+}
+#voiceButton.recording {
+  color: #b4433a;
+  background: #b4433a1a;
+  border-radius: 50%;
+}
+.compose-row .icon-button {
+  flex: none;
+  color: var(--quiet);
+}
