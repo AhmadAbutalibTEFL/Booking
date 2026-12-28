@@ -1466,3 +1466,141 @@ dialog::backdrop {
   opacity: 0.75;
   border-style: dashed;
 }
+
+/* =========================================================
+   GLASS SKIN
+   The same frosted-glass language as the rest of BookMyClass:
+   a soft colour wash behind the room, translucent panels with a
+   bright rim and an inner sheen, glowing accents and springy motion.
+   Colours only; no layout or behaviour changes.
+   ========================================================= */
+
+:root {
+  --gl-wash-1: light-dark(rgb(109 91 208 / .30), rgb(109 91 208 / .34));
+  --gl-wash-2: light-dark(rgb(47 196 178 / .28), rgb(47 196 178 / .22));
+  --gl-wash-3: light-dark(rgb(45 84 220 / .22), rgb(84 83 236 / .30));
+  --gl-face: light-dark(rgb(255 255 255 / .86), rgb(24 40 43 / .80));
+  --gl-face-2: light-dark(rgb(255 255 255 / .74), rgb(18 32 35 / .78));
+  --gl-glass: linear-gradient(152deg, var(--gl-face), var(--gl-face-2));
+  --gl-rim: light-dark(rgb(64 84 176 / .20), rgb(148 168 255 / .20));
+  --gl-sheen: light-dark(rgb(255 255 255 / .95), rgb(255 255 255 / .08));
+  --gl-lift: 0 24px 70px light-dark(rgb(32 46 98 / .16), rgb(0 0 0 / .5));
+  --gl-glow: 0 0 18px light-dark(rgb(109 91 208 / .22), rgb(124 92 240 / .34));
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 3% -8%, var(--gl-wash-1), transparent 60%),
+    radial-gradient(ellipse at 104% -4%, var(--gl-wash-2), transparent 58%),
+    radial-gradient(ellipse at 98% 108%, var(--gl-wash-3), transparent 56%),
+    var(--page);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.room {
+  background: var(--gl-glass);
+  border: 1px solid var(--gl-rim);
+  border-top-color: var(--gl-sheen);
+  box-shadow: var(--gl-lift), inset 0 1px 0 var(--gl-sheen);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+.sidebar {
+  background: linear-gradient(165deg, light-dark(rgb(20 54 68 / .90), rgb(10 34 42 / .92)), light-dark(rgb(15 43 54 / .94), rgb(8 27 33 / .94)));
+  border-right: 1px solid light-dark(rgb(255 255 255 / .10), rgb(255 255 255 / .07));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.topbar,
+.composer {
+  background: light-dark(rgb(255 255 255 / .78), rgb(22 38 41 / .84));
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+.topbar { border-bottom-color: var(--gl-rim); box-shadow: 0 8px 22px light-dark(rgb(32 46 98 / .05), rgb(0 0 0 / .28)); }
+.composer { border-top-color: var(--gl-rim); box-shadow: 0 -8px 22px light-dark(rgb(32 46 98 / .05), rgb(0 0 0 / .28)); }
+
+.welcome-card,
+.dialog-card,
+.search-results,
+.pin-bar,
+.jump,
+.file-card,
+.viewer {
+  background: var(--gl-glass);
+  border: 1px solid var(--gl-rim);
+  border-top-color: var(--gl-sheen);
+  box-shadow: var(--gl-lift), inset 0 1px 0 var(--gl-sheen);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+}
+
+.bubble {
+  background: light-dark(rgb(255 255 255 / .80), rgb(37 58 62 / .86));
+  border: 1px solid var(--gl-rim);
+  border-top-color: var(--gl-sheen);
+  box-shadow: 0 6px 16px light-dark(rgb(32 46 98 / .07), rgb(0 0 0 / .28)), inset 0 1px 0 var(--gl-sheen);
+}
+.own .bubble {
+  background: light-dark(rgb(210 239 226 / .86), rgb(35 74 63 / .88));
+  border-color: light-dark(rgb(18 111 97 / .22), rgb(120 220 190 / .22));
+}
+
+.compose-row textarea,
+#join input,
+.side-search input,
+#dialogBody input:not([type="file"]),
+#dialogBody textarea {
+  background: light-dark(rgb(255 255 255 / .78), rgb(255 255 255 / .06));
+  border: 1px solid var(--gl-rim);
+  border-radius: 12px;
+}
+
+.primary,
+.send {
+  background: linear-gradient(135deg, #6d5bd0, #2fb8a8);
+  color: #fff;
+  border: 1px solid rgb(255 255 255 / .24);
+  box-shadow: 0 10px 24px light-dark(rgb(84 83 236 / .26), rgb(0 0 0 / .4)), inset 0 1px 0 rgb(255 255 255 / .3);
+}
+
+.primary,
+.send,
+.icon-button,
+.jump,
+.group-row,
+.group-open,
+.segmented button,
+.action,
+.react-button {
+  transition: transform .18s cubic-bezier(.2, .9, .3, 1.2), box-shadow .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.primary:hover:not(:disabled),
+.send:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--gl-glow), 0 12px 26px light-dark(rgb(84 83 236 / .26), rgb(0 0 0 / .42)); }
+.primary:active:not(:disabled),
+.send:active:not(:disabled) { transform: scale(.97); }
+.group-row:hover { transform: translateX(2px); }
+.icon-button:hover { transform: scale(1.06); }
+
+.segmented { background: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .06)); border: 1px solid var(--gl-rim); }
+.segmented button[aria-pressed="true"] {
+  background: light-dark(rgb(255 255 255 / .95), rgb(60 66 120 / .9));
+  box-shadow: 0 6px 14px light-dark(rgb(32 46 98 / .12), rgb(0 0 0 / .35)), inset 0 1px 0 var(--gl-sheen);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gl-room-in { from { opacity: 0; transform: translateY(8px) scale(.995); } to { opacity: 1; transform: none; } }
+  @keyframes gl-pop { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+  .welcome-card,
+  .dialog-card { animation: gl-pop .3s cubic-bezier(.2, .9, .3, 1.25) both; }
+  .room { animation: gl-room-in .4s cubic-bezier(.2, .85, .3, 1.05) both; }
+  .message { animation: gl-room-in .32s cubic-bezier(.2, .9, .3, 1.1) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-card, .dialog-card, .room, .message { animation: none !important; }
+  .primary, .send, .icon-button, .jump, .group-row, .group-open, .segmented button, .action, .react-button { transition: none !important; }
+}
