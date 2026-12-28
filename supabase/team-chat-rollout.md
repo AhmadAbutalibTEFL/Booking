@@ -31,3 +31,20 @@ The repeatable test uses an isolated PostgreSQL engine with scratch tables and t
 - **Replace a leaked invite:** use the same owner script with `rotate` and a new private file. Rotation advances the generation, revokes active sessions and leaves chat history and identities intact. Members must open the new link and use their existing username and PIN. A member who already read or copied messages keeps those copies. Verify that new sessions succeed and old sessions fail before sharing the replacement link.
 - **Stop guest access:** rotate and don't distribute the new link, or disable the chat's production environment and redeploy. No booking changes or chat deletion are required.
 - **Sizing:** participants receive near-live updates from a protected, same-origin HTTP endpoint while actively viewing the tab (about every two seconds). Background tabs stop polling. Supabase Realtime is not enabled for this room because it would require additional production auth and channel policy changes. Watch API calls, database connections, compute and avatar usage before any larger rollout. This change does not authorize a paid plan or a change to the existing billing settings.
+
+## Groups upgrade (2026-12-28)
+
+Apply the migrations in order, once, on the chat project only:
+
+1. `migrations/20261226020000_team_chat.sql` (already applied for the original room)
+2. `migrations/20261228020000_team_chat_groups.sql` - groups, roles, replies, edits, deletions, per-group unread, activity log. It turns the existing room into group 1 "Team Room" and keeps the invite people already have.
+3. `migrations/20261228030000_team_chat_media.sql` - one attachment per message.
+4. `migrations/20261228040000_team_chat_pins.sql` - pinned messages and the forwarded marker.
+
+No new environment variables. `TEAM_CHAT_DATABASE_URL`, `TEAM_CHAT_PEPPER` and `TEAM_CHAT_CA` are unchanged.
+
+Files and pictures live in the chat database, not in object storage: each file is capped at 3 MB before it is stored, pictures are shrunk to 1600 px WebP first, and every file is served only to members of that group. Those bytes count toward the chat project's database size, so watch usage on the free plan before a larger rollout.
+
+`vercel.json` now allows the microphone on `/team-chat/` only (voice notes) and adds `media-src 'self'` to that page's content security policy. Every other page keeps the stricter policy.
+
+Invitations are now per group. The original entry invite still opens group 1 and still revokes every session when rotated; each group's own link is separate and is replaced from the group information screen.
