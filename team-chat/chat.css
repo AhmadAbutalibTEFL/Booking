@@ -1270,3 +1270,78 @@ dialog::backdrop {
   flex: none;
   color: var(--quiet);
 }
+.pin-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+  padding: 7px 18px;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.pin-bar:hover {
+  background: var(--canvas);
+}
+.pin-icon {
+  font-size: 13px;
+}
+#pinText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forwarded {
+  font-size: 11px;
+  color: var(--quiet);
+  font-style: italic;
+  margin-bottom: 3px;
+}
+.log-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 34dvh;
+  overflow: auto;
+}
+.log-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.log-time {
+  color: var(--quiet);
+  flex: none;
+}
+/* Keep the chat column stable whether or not the pin and reply bars are shown. */
+.chat {
+  display: flex;
+  flex-direction: column;
+}
+.chat > .topbar,
+.chat > .pin-bar,
+.chat > .search-bar,
+.chat > .search-results,
+.chat > .reply-bar,
+.chat > .composer {
+  flex: none;
+}
+.chat > .history {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.chat > #noGroup {
+  flex: 1 1 auto;
+}
+.pin-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--teal);
+}

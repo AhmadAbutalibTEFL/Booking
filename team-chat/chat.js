@@ -165,6 +165,12 @@ function membersView() {
   if (mine) $('profileButton').replaceChildren(avatar(mine,true));
   const stampKey = JSON.stringify(people.map(p => [p.id,p.username,p.online,p.avatarRev,p.role]));
   if (peopleMark !== stampKey) { $('groupAvatar').replaceChildren(groupAvatar(group)); peopleMark = stampKey; }
+  const pin = group.pins && group.pins[0];
+  $('pinBar').hidden = !pin;
+  if (pin) {
+    $('pinBar').dataset.id = String(pin.id);
+    $('pinText').textContent = `${pin.username}: ${(pin.body || 'Message').slice(0, 90)}`;
+  }
   const active = people.filter(p => p.id !== me && p.typing).map(p => p.username);
   $('typing').textContent = active.length === 1 ? `${active[0]} is typing…` : active.length ? `${active.length} people are typing…` : '';
 }
@@ -199,6 +205,7 @@ function canDo(key) {
   return rule === 'all' || group.role === 'admin';
 }
 function quoteFor(message) {
+  if (message.forwarded) bubble.append(el('div','forwarded','Forwarded'));
   if (message.replyTo) {
     const source = messages.get(message.replyTo) || replyIndex[message.replyTo];
     const who = members.get(source?.memberId)?.username || source?.username || 'Member';
@@ -310,6 +317,14 @@ function actionsDialog(message) {
     }));
     if (own) box.append(button('Edit message','action',() => editDialog(message)));
   }
+  if (!message.deletedAt) {
+    const pinned = (group?.pins || []).some(p => p.id === message.id);
+    if (canDo('pin')) box.append(button(pinned ? 'Unpin message' : 'Pin message','action',async () => {
+      try { await call('pin',{message:message.id,on:!pinned}); modal.close(); refreshSoon(); }
+      catch (error) { fail(error); modal.close(); }
+    }));
+    if (groups.length > 1) box.append(button('Forward','action',() => forwardDialog(message)));
+  }
   box.append(button('Delete for me','action danger',async () => {
     try { await call('delete',{message:message.id,scope:'me'}); messages.delete(message.id); modal.close(); render(); }
     catch (error) { fail(error); modal.close(); }
@@ -321,6 +336,19 @@ function actionsDialog(message) {
     }));
   }
   dialog('Message',box);
+}
+function forwardDialog(message) {
+  const box = el('div');
+  box.append(el('p','secondary','Send a copy of this message to another group you are in.'));
+  for (const item of groups.filter(g => g.id !== activeId)) {
+    box.append(button(`Forward to ${item.name}`,'action',async () => {
+      try {
+        await call('forward',{message:message.id,group:item.id,clientId:crypto.randomUUID()});
+        modal.close(); $('status').textContent = `Forwarded to ${item.name}`;
+      } catch (error) { $('status').textContent = error.message; }
+    }));
+  }
+  dialog('Forward message',box);
 }
 function editDialog(message) {
   const box = el('div');
@@ -704,6 +732,28 @@ async function groupInfo() {
   memberSection.append(list);
   box.append(memberSection);
 
+  if (group.role === 'owner' || group.role === 'admin') {
+    const section = el('section','info-section');
+    section.append(el('h3','','Recent activity'));
+    const list = el('ul','log-list');
+    try {
+      const { entries } = await call(null,null,new URLSearchParams({log:String(activeId)}));
+      const words = { 'group.create':'created the group','group.update':'edited the group details','group.avatar':'changed the group picture',
+        'group.permissions':'changed who can do what','invite.create':'created an invite link','invite.rotate':'replaced the invite link',
+        'member.add':'added a member','member.remove':'removed a member','member.promote':'made someone an admin','member.demote':'made someone a member',
+        'owner.transfer':'handed over the group','member.leave':'left the group','member.join':'joined the group',
+        'message.pin':'pinned a message','message.unpin':'unpinned a message','message.forward':'forwarded a message','group.destroy':'deleted the group' };
+      if (!entries.length) list.append(el('li','secondary','Nothing yet.'));
+      for (const entry of entries) {
+        const row = el('li','log-row');
+        row.append(el('span','log-text',`${entry.actor} ${words[entry.action] || entry.action}`),
+          el('span','log-time',shortTime(entry.at)));
+        list.append(row);
+      }
+    } catch { list.append(el('li','secondary','The activity log is not available.')); }
+    section.append(list);
+    box.append(section);
+  }
   const danger = el('div','dialog-actions');
   danger.append(button('Leave group','subtle danger',async () => {
     try { await call('leave',{group:activeId}); modal.close(); await reload(); }

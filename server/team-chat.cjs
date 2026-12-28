@@ -137,12 +137,14 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     if (!room) throw issue(503, 'The team room is not open yet.');
     return { generation: room.generation, groupId: group.id, entry: false };
   }
-  async function joinGroup(tq, groupId, memberId, role = 'member') {
+  async function joinGroup(tq, groupId, memberId, role = null) {
     if (!groupId) return;
     const { rows: [{ total }] } = await tq(`select count(*)::int as total from ${table('group_member')} where group_id=$1`, [groupId]);
     if (total >= groupMemberCap) throw issue(409, 'This group is full.');
+    // Whoever opens an empty group owns it, so every group always has one owner.
+    const finalRole = role || (total === 0 ? 'owner' : 'member');
     await tq(`insert into ${table('group_member')}(group_id,member_id,role) values ($1,$2,$3)
-      on conflict(group_id,member_id) do nothing`, [groupId, memberId, role]);
+      on conflict(group_id,member_id) do nothing`, [groupId, memberId, finalRole]);
   }
   async function login(req, res, body) {
     const ip = ipFor(req);
@@ -163,7 +165,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
           values ($1,$2,$3) on conflict(username_key) do nothing returning id`, [username, key, await hashPin(pepper, body.pin)]);
         if (!result.rows.length) throw issue(409, 'That username is already in use. Sign in to it or pick a different name.');
         const created = result.rows[0].id;
-        await joinGroup(tq, groupId, created, 'member');
+        await joinGroup(tq, groupId, created);
         return created;
       });
     } else {
@@ -249,13 +251,18 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     const active = groups.find(g => g.id === wanted) || groups[0] || null;
     if (!active) return { me: id, profile, groups: [], group: null, members: [], messages: [], votes: [], replyTo: {}, older: false, moreNew: false };
     const members = await groupMembers(tq, active.id);
+    const pins = (await tq(`select p.message_id as id,p.pinned_at as "at",m.body,m.deleted_at as "deletedAt",
+        mem.username from ${table('message_pin')} p join ${table('message')} m on m.id=p.message_id
+        join ${table('member')} mem on mem.id=m.member_id
+        where p.group_id=$1 order by p.pinned_at desc limit 5`, [active.id])).rows
+      .map(row => ({ id: row.id, at: row.at, username: row.username, body: row.deletedAt ? null : row.body }));
     const group = { id: active.id, name: active.name, description: active.description, hasAvatar: active.hasAvatar,
       avatarRev: active.avatarRev, role: active.role, permissions: active.permissions, memberCount: active.memberCount,
-      muted: active.muted, notify: active.notify };
+      muted: active.muted, notify: active.notify, pins };
     const search = (url.searchParams.get('q') || '').trim().slice(0, 80);
     if (search) {
       const { rows } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
-          m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind
+          m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded
         from ${table('message')} m
         where m.group_id=$1 and m.body ilike $2 escape '\\' and m.deleted_at is null
           and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$3)
@@ -270,7 +277,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     if (after) { extra = 'and m.id > $3'; params.push(after); }
     if (anchor) { extra = 'and m.id >= $3'; params.push(anchor); }
     const { rows: fetched } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",
-        m.reply_to as "replyTo",m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,
+        m.reply_to as "replyTo",m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,
         a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
         a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
       from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
@@ -286,7 +293,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     const watched = clientIds.filter(watchedId => !messages.some(m => m.id === watchedId));
     if (watched.length) {
       const rows = (await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
-          m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,
+          m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,
           a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
           a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
         from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
@@ -343,7 +350,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     }
     // Expensive decoding outside DB locks, but only after a valid session and rate check.
     const limits = { avatar: [12, 3600], send: [30, 60], react: [45, 60], presence: [65, 60], edit: [30, 60],
-      delete: [30, 60], attach: [24, 600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
+      delete: [30, 60], attach: [24, 600], pin: [40, 600], forward: [30, 600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
       add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600] };
     const rule = Object.hasOwn(limits, body.action) ? limits[body.action] : null;
     if (!rule) throw issue(400, 'Unknown room action.');
@@ -506,6 +513,47 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         await log(tq, group.id, id, body.rotate ? 'invite.rotate' : 'invite.create');
         return { ok: true, invite };
       }
+      if (body.action === 'pin') {
+        const message = integer(body.message);
+        const { rows: [row] } = await tq(`select m.group_id as "groupId",gm.role,g.permissions
+          from ${table('message')} m join ${table('group_member')} gm on gm.group_id=m.group_id and gm.member_id=$2
+          join ${table('chat_group')} g on g.id=m.group_id where m.id=$1`, [message, id]);
+        if (!row) throw issue(404, 'That message is not here.');
+        if (!can(row.role, row.permissions, 'pin')) throw issue(403, 'Only administrators can pin messages here.');
+        if (body.on === false) {
+          await tq(`delete from ${table('message_pin')} where group_id=$1 and message_id=$2`, [row.groupId, message]);
+          await log(tq, row.groupId, id, 'message.unpin', String(message));
+        } else {
+          await tq(`insert into ${table('message_pin')}(group_id,message_id,member_id) values ($1,$2,$3)
+            on conflict do nothing`, [row.groupId, message, id]);
+          await log(tq, row.groupId, id, 'message.pin', String(message));
+        }
+        return { ok: true };
+      }
+      if (body.action === 'forward') {
+        const message = integer(body.message);
+        const target = await membership(tq, body.group, id);
+        if (!can(target.role, target.permissions, 'send')) throw issue(403, 'Only administrators can send messages here.');
+        const { rows: [source] } = await tq(`select m.id,m.body,m.kind,m.deleted_at as "deletedAt",m.group_id as "groupId"
+          from ${table('message')} m join ${table('group_member')} gm on gm.group_id=m.group_id and gm.member_id=$2
+          where m.id=$1`, [message, id]);
+        if (!source || source.deletedAt) throw issue(404, 'That message is not available to forward.');
+        if (typeof body.clientId !== 'string' || !uuidPattern.test(body.clientId)) throw issue(400, 'Missing message reference.');
+        const original = (await tq(`select name,mime,size,bytes,width,height,duration_ms as "duration"
+          from ${table('attachment')} where message_id=$1`, [source.id])).rows[0];
+        await tq(`select pg_advisory_xact_lock(638797001)`);
+        const inserted = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,kind,forwarded)
+          values ($1,$2,$3,$4,$5,true) on conflict(member_id,client_id) do nothing returning id`,
+        [id, body.clientId, source.body, target.id, original ? source.kind : 'text']);
+        if (!inserted.rows.length) return { id: (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id };
+        const newId = inserted.rows[0].id;
+        if (original) {
+          await tq(`insert into ${table('attachment')}(message_id,name,mime,size,bytes,width,height,duration_ms)
+            values ($1,$2,$3,$4,$5,$6,$7,$8)`, [newId, original.name, original.mime, original.size, original.bytes, original.width, original.height, original.duration]);
+        }
+        await log(tq, target.id, id, 'message.forward', String(newId));
+        return { id: newId };
+      }
       if (body.action === 'permissions') {
         const group = await membership(tq, body.group, id);
         if (!can(group.role, group.permissions, 'manage_admins')) throw issue(403, 'Only administrators can change these settings.');
@@ -618,6 +666,17 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         if (!photo) throw issue(404, 'No profile picture.');
         res.setHeader('Content-Type', 'image/webp');
         return res.end(Buffer.from(photo));
+      }
+      if (url.searchParams.has('log')) {
+        const groupId = integer(url.searchParams.get('log'));
+        const entries = await authorized(req, async (tq, id) => {
+          const group = await membership(tq, groupId, id);
+          if (group.role !== 'owner' && group.role !== 'admin') throw issue(403, 'Only administrators can see the activity log.');
+          return (await tq(`select l.action,l.detail,l.at,coalesce(mem.username,'Someone') as actor
+            from ${table('group_log')} l left join ${table('member')} mem on mem.id=l.actor
+            where l.group_id=$1 order by l.id desc limit 20`, [groupId])).rows;
+        });
+        return json(res, 200, { entries });
       }
       if (url.searchParams.has('file')) {
         const fileId = integer(url.searchParams.get('file'));

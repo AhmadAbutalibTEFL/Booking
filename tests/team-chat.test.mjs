@@ -31,6 +31,7 @@ before(async () => {
   await storage.query(`insert into bmc_team_chat.room(id,invite_digest) values (1,$1)`,[digest(invite)]);
   await storage.exec(await readFile('supabase/migrations/20261228020000_team_chat_groups.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228030000_team_chat_media.sql','utf8'));
+  await storage.exec(await readFile('supabase/migrations/20261228040000_team_chat_pins.sql','utf8'));
   await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
   const db = {
     query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
@@ -61,9 +62,9 @@ after(async () => {
 test('migration restricts room and booking access to their own roles',async () => {
   const {rows} = await storage.query(`select cls.relname,cls.relrowsecurity from pg_class cls join pg_namespace ns on ns.oid=cls.relnamespace
    where ns.nspname='bmc_team_chat' and cls.relkind='r'`);
-  assert.equal(rows.length,11); assert.ok(rows.every(r=>r.relrowsecurity));
+  assert.equal(rows.length,12); assert.ok(rows.every(r=>r.relrowsecurity));
   for (const candidate of ['anon','authenticated','local_chat_login']) {
-    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment']) {
+    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment','message_pin']) {
       const access = (await storage.query(`select has_table_privilege($1,$2,'select') as chat,
         has_table_privilege($1,'public.booking_test','select') as booking`,[candidate,`bmc_team_chat.${table}`])).rows[0];
       assert.deepEqual(access,{chat:candidate==='local_chat_login',booking:false});
@@ -246,6 +247,27 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await msg(x,'This message was deleted').waitFor();
     await y.bringToFront();
     await msg(y,'This message was deleted').waitFor();
+
+    // Pinned messages, forwarding and the admin activity log
+    await x.bringToFront();
+    await x.getByRole('button',{name:'Actions for message from Omar'}).first().click();
+    await x.getByRole('button',{name:'Pin message'}).click();
+    await x.getByRole('button',{name:'Pinned message'}).waitFor();
+    await x.getByRole('button',{name:'Pinned message'}).click();
+    await x.getByRole('button',{name:'Actions for message from Omar'}).first().click();
+    await x.getByRole('button',{name:'Unpin message'}).click();
+    await x.getByRole('button',{name:'Pinned message'}).waitFor({state:'hidden'});
+    await x.getByRole('button',{name:'Actions for message from Omar'}).first().click();
+    await x.getByRole('button',{name:'Forward'}).click();
+    await x.getByRole('button',{name:'Forward to Team Room'}).click();
+    await x.getByText('Forwarded to Team Room').waitFor();
+    const roomState = await (await get(desktop,'?group=1')).json();
+    assert.ok(roomState.messages.some(m => m.forwarded && m.body === 'Hello grade six'));
+    const gradeIdNow = (await (await get(desktop)).json()).groups.find(g => g.name === 'Grade 6').id;
+    const gradeLog = await get(desktop,`?log=${gradeIdNow}`);
+    assert.equal(gradeLog.status(),200);
+    assert.ok((await gradeLog.json()).entries.length >= 2);
+    assert.equal((await get(phone,`?log=${gradeIdNow}`)).status(),403);
 
     // Server-side permissions: only admins may send, then Omar is promoted.
     const desktopState = await (await get(desktop)).json();
