@@ -11,6 +11,7 @@ const modal = $('dialog');
 let invite = /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] || '';
 if (location.hash) history.replaceState(null,'',location.pathname);
 let mode = 'register', me = 0, profile = null, groups = [], group = null;
+let pendingJoin = '';
 let members = new Map(), messages = new Map(), votes = new Map(), replyIndex = {};
 let older = false, pinned = true, rangePaused = false, requestedAnchor = 0;
 let timer, busy = false, rerun = false, heartbeat = 0, typingSent = 0, reading = 0, savingRead = false, readWanted = 0;
@@ -81,11 +82,13 @@ $('join').addEventListener('submit', async e => {
   if (!invite || $('joinButton').disabled) return;
   $('joinButton').disabled = true; $('gateError').textContent = '';
   try {
-    await call(mode,{invite,username:$('username').value,pin:$('pin').value});
+    const result = await call(mode,{invite,username:$('username').value,pin:$('pin').value});
+    pendingJoin = result.pending ? 'Request sent. An admin of that group will approve you.' : '';
     invite = ''; $('pin').value = '';
     const data = await call(); bump(); absorb(data,true);
     $('welcome').hidden = true; $('room').hidden = false;
-    if (groups.length) await openGroup(groups[0].id); else render();
+    if (groups.length) await openGroup(groups[0].id);
+    else { render(); if (pendingJoin) $('status').textContent = pendingJoin; }
   } catch (error) { $('gateError').textContent = error.message; if (!invite) gate('Reopen the current invite to continue.',error.message); }
   finally { $('joinButton').disabled = false; }
 });
@@ -228,9 +231,10 @@ function messageNode(message, previous) {
     const line = el('span','',quoted?.text || 'Message'); line.dir='auto'; quote.append(line);
     bubble.append(quote);
   }
+  if (message.ballot) bubble.append(ballotNode(message));
   if (message.deletedAt) {
     bubble.append(el('p','message-text deleted-text','This message was deleted'));
-  } else {
+  } else if (!message.ballot) {
     if (message.file) bubble.append(fileNode(message));
     if (!message.file || (message.body && message.body !== message.file.name)) {
       const text = el('p','message-text'); text.dir='auto'; appendText(text, message.body || ''); bubble.append(text);
@@ -295,6 +299,27 @@ function draftKey(id) { return `bmc.draft.${id}`; }
 function saveDraft() { try { if (activeId) localStorage.setItem(draftKey(activeId),composer.value); } catch {} }
 function loadDraft() { try { composer.value = (activeId && localStorage.getItem(draftKey(activeId))) || ''; } catch { composer.value = ''; } }
 function clearDraft() { try { if (activeId) localStorage.removeItem(draftKey(activeId)); } catch {} }
+function ballotNode(message) {
+  const ballot = message.ballot;
+  const box = el('div','ballot');
+  if (ballot.kind === 'event' && ballot.startsAt) {
+    const when = new Date(ballot.startsAt);
+    box.append(el('div','ballot-when',`${day.format(when)} · ${stamp.format(when)}${ballot.place ? ` · ${ballot.place}` : ''}`));
+  }
+  box.append(el('strong','ballot-q',ballot.question));
+  for (const option of ballot.options) {
+    const b = el('button',`ballot-option${option.mine ? ' mine' : ''}`);
+    b.type = 'button';
+    b.setAttribute('aria-label',`${option.label}, ${option.votes} ${option.votes === 1 ? 'vote' : 'votes'}`);
+    b.append(el('span','ballot-label',option.label),el('span','ballot-count',String(option.votes)));
+    b.addEventListener('click',async () => {
+      try { await call('vote',{poll:ballot.id,option:option.id}); refreshSoon(); }
+      catch (error) { fail(error); }
+    });
+    box.append(b);
+  }
+  return box;
+}
 function fileUrl(file) { return `${api}?file=${file.id}`; }
 function sizeText(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -318,6 +343,12 @@ function fileNode(message) {
       dialog(file.name,box);
     });
     return button;
+  }
+  if (/^video\//.test(file.mime)) {
+    const video = el('video','msg-video');
+    video.controls = true; video.preload = 'metadata'; video.src = fileUrl(file);
+    video.setAttribute('aria-label', file.name);
+    return video;
   }
   if (/^audio\//.test(file.mime)) {
     const wrap = el('div','voice-note');
@@ -349,6 +380,10 @@ function actionsDialog(message) {
       try { await call('pin',{message:message.id,on:!pinned}); modal.close(); refreshSoon(); }
       catch (error) { fail(error); modal.close(); }
     }));
+    box.append(button(message.starred ? 'Remove star' : 'Star message','action',async () => {
+      try { await call('star',{message:message.id,on:!message.starred}); modal.close(); refreshSoon(); }
+      catch (error) { fail(error); modal.close(); }
+    }));
     if (groups.length > 1) box.append(button('Forward','action',() => forwardDialog(message)));
   }
   box.append(button('Delete for me','action danger',async () => {
@@ -362,6 +397,56 @@ function actionsDialog(message) {
     }));
   }
   dialog('Message',box);
+}
+$('moreButton').addEventListener('click',() => {
+  if (!group) return;
+  const box = el('div','actions');
+  box.append(button('Create a poll','action',() => pollDialog()));
+  box.append(button('Create an event','action',() => eventDialog()));
+  dialog('More',box);
+});
+function pollDialog() {
+  const box = el('div');
+  const question = el('input'); question.id = 'pollQuestion'; question.maxLength = 200; question.setAttribute('aria-label','Poll question');
+  const fields = el('div','poll-fields');
+  const options = [];
+  for (let i = 0; i < 3; i++) {
+    const field = el('input'); field.maxLength = 80; field.setAttribute('aria-label',`Choice ${i + 1}`); field.placeholder = `Choice ${i + 1}`;
+    options.push(field); fields.append(field);
+  }
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const create = button('Send poll','primary',async () => {
+    const labels = options.map(o => o.value.trim()).filter(Boolean);
+    if (!question.value.trim() || labels.length < 2) { feedback.textContent = 'Add a question and at least two choices.'; return; }
+    create.disabled = true;
+    try { await call('poll',{group:activeId,question:question.value,options:labels,clientId:crypto.randomUUID()}); modal.close(); pinned = true; refreshSoon(); }
+    catch (error) { feedback.textContent = error.message; }
+    finally { create.disabled = false; }
+  });
+  row.append(create,button('Cancel','subtle',() => modal.close()));
+  box.append(el('label','field-label','Question'),question,el('label','field-label','Choices'),fields,feedback,row);
+  dialog('New poll',box); question.focus();
+}
+function eventDialog() {
+  const box = el('div');
+  const title = el('input'); title.id = 'eventTitle'; title.maxLength = 200; title.setAttribute('aria-label','Event name');
+  const when = el('input'); when.type = 'datetime-local'; when.id = 'eventWhen'; when.setAttribute('aria-label','Event starts');
+  const place = el('input'); place.id = 'eventPlace'; place.maxLength = 120; place.setAttribute('aria-label','Event place');
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const create = button('Send event','primary',async () => {
+    if (!title.value.trim() || !when.value) { feedback.textContent = 'Add a name and a time.'; return; }
+    create.disabled = true;
+    try {
+      await call('event',{group:activeId,question:title.value,startsAt:new Date(when.value).toISOString(),place:place.value,clientId:crypto.randomUUID()});
+      modal.close(); pinned = true; refreshSoon();
+    } catch (error) { feedback.textContent = error.message; }
+    finally { create.disabled = false; }
+  });
+  row.append(create,button('Cancel','subtle',() => modal.close()));
+  box.append(el('label','field-label','Event name'),title,el('label','field-label','Starts'),when,el('label','field-label','Place (optional)'),place,feedback,row);
+  dialog('New event',box); title.focus();
 }
 function forwardDialog(message) {
   const box = el('div');
@@ -426,7 +511,7 @@ function render({scroll = false, center = 0} = {}) {
   for (let i=0;i<sorted.length;i++) {
     const m = sorted[i], prev = sorted[i-1], p = members.get(m.memberId);
     const divider = !prev || day.format(new Date(prev.sentAt)) !== day.format(new Date(m.sentAt));
-    const mark = JSON.stringify([divider,p?.avatarRev,votes.get(m.id),m.memberId === me ? readBy(m).map(u => u.id) : null,m.body,m.editedAt,m.deletedAt,m.replyTo]);
+    const mark = JSON.stringify([divider,p?.avatarRev,votes.get(m.id),m.memberId === me ? readBy(m).map(u => u.id) : null,m.body,m.editedAt,m.deletedAt,m.replyTo,m.ballot]);
     marks.set(m.id,mark);
     if (messageMarks.get(m.id) === mark && old.has(String(m.id))) {
       if (divider && old.has('day'+m.id)) next.push(old.get('day'+m.id));
@@ -468,6 +553,12 @@ function absorb(data, replace = false, voteIds = []) {
     if (!votes.has(v.messageId)) votes.set(v.messageId,[]);
     votes.get(v.messageId).push(v);
   }
+  if (data.ballots) {
+    for (const [key, ballot] of Object.entries(data.ballots)) {
+      const existing = messages.get(Number(key));
+      if (existing) existing.ballot = ballot;
+    }
+  }
   if (replace) {
     const lastRead = data.group?.lastRead || 0;
     reading = lastRead; readWanted = lastRead;
@@ -504,15 +595,17 @@ async function openGroup(id) {
     sendPresence(); schedule(1200);
   } catch (error) { fail(error); }
 }
+function notificationsOn() { return 'Notification' in window && Notification.permission === 'granted'; }
 function schedule(delay = 1800) {
   clearTimeout(timer);
-  if (me && !document.hidden) timer = setTimeout(sync,delay);
+  if (me && (!document.hidden || notificationsOn())) timer = setTimeout(sync,delay);
 }
 function refreshSoon() { if (busy) rerun = true; else schedule(0); }
 async function sync() {
-  if (busy || !me || document.hidden) return;
+  if (busy || !me || (document.hidden && !notificationsOn())) return;
   busy = true;
   const current = generation;
+  const beforeMax = ordered().at(-1)?.id || 0;
   try {
     const ids = visibleNodes().slice(-75).map(n => Number(n.dataset.message));
     const params = new URLSearchParams({visible:ids.join(',')});
@@ -526,6 +619,14 @@ async function sync() {
     const follow = pinned && !rangePaused;
     absorb(data,false,ids);
     render({scroll:follow}); $('status').textContent = '';
+    const fresh = ordered().filter(m => m.id > beforeMax && m.memberId !== me && !m.deletedAt);
+    if (document.hidden && fresh.length && group && !group.muted && notificationsOn()) {
+      const last = fresh.at(-1);
+      try {
+        new Notification(`${members.get(last.memberId)?.username || 'Member'} · ${group.name}`,
+          { body: (last.body || 'New message').slice(0,120), tag: `bmc-${group.id}` });
+      } catch {}
+    }
     if (data.moreNew && !rangePaused) rerun = true;
     if (Date.now()-heartbeat > 10000) sendPresence();
   } catch(error) { if (generation === current) fail(error); }
@@ -763,6 +864,59 @@ async function groupInfo() {
   memberSection.append(list);
   box.append(memberSection);
 
+  if (canDo('manage_admins')) {
+    const settings = el('section','info-section');
+    settings.append(el('h3','','Group settings'));
+    const disappearRow = el('label','perm-row');
+    disappearRow.append(el('span','','Disappearing messages'));
+    const disappear = el('select'); disappear.setAttribute('aria-label','Disappearing messages');
+    for (const [value,text] of [[0,'Off'],[86400,'24 hours'],[604800,'7 days'],[2592000,'30 days']]) {
+      const opt = el('option','',text); opt.value = String(value); opt.selected = (group.disappear || 0) === value; disappear.append(opt);
+    }
+    disappear.addEventListener('change',async () => {
+      try {
+        await call('disappear',{group:activeId,seconds:Number(disappear.value)});
+        group.disappear = Number(disappear.value); $('status').textContent = 'Saved';
+      } catch (error) { $('status').textContent = error.message; }
+    });
+    disappearRow.append(disappear);
+    const joinRow = el('label','perm-row');
+    joinRow.append(el('span','','Who can join'));
+    const joinRule = el('select'); joinRule.setAttribute('aria-label','Who can join');
+    for (const [value,text] of [['open','Anyone with the link'],['approval','Ask an admin']]) {
+      const opt = el('option','',text); opt.value = value; opt.selected = (group.joinRule || 'open') === value; joinRule.append(opt);
+    }
+    joinRule.addEventListener('change',async () => {
+      try {
+        await call('joinrule',{group:activeId,rule:joinRule.value});
+        group.joinRule = joinRule.value; $('status').textContent = 'Saved';
+      } catch (error) { $('status').textContent = error.message; }
+    });
+    joinRow.append(joinRule);
+    settings.append(disappearRow,joinRow);
+    box.append(settings);
+    if ((group.requests || []).length) {
+      const requestSection = el('section','info-section');
+      requestSection.append(el('h3','',`Waiting to join (${group.requests.length})`));
+      const list = el('ul','member-list');
+      for (const request of group.requests) {
+        const row = el('li','member-row');
+        const words = el('div'); words.append(el('span','name',request.username),el('span','meta','Asked to join'));
+        const tools = el('div','member-tools');
+        tools.append(button('Approve','subtle',async () => {
+          try { await call('approve',{group:activeId,member:request.id,on:true}); modal.close(); await openGroup(activeId); groupInfo(); }
+          catch (error) { $('status').textContent = error.message; }
+        },`Approve ${request.username}`));
+        tools.append(button('Decline','subtle danger',async () => {
+          try { await call('approve',{group:activeId,member:request.id,on:false}); modal.close(); await openGroup(activeId); groupInfo(); }
+          catch (error) { $('status').textContent = error.message; }
+        },`Decline ${request.username}`));
+        row.append(words,tools); list.append(row);
+      }
+      requestSection.append(list);
+      box.append(requestSection);
+    }
+  }
   if (group.role === 'owner' || group.role === 'admin') {
     const section = el('section','info-section');
     section.append(el('h3','','Recent activity'));
@@ -837,6 +991,14 @@ function profileDialog() {
   };
   input.addEventListener('change',() => change(input.files[0],false));
   if (user.hasAvatar) actions.append(button('Remove picture','subtle',() => change(null,true)));
+  if ('Notification' in window && Notification.permission !== 'granted') {
+    actions.append(button('Turn on notifications','subtle',async () => {
+      try {
+        await Notification.requestPermission();
+        feedback.textContent = notificationsOn() ? 'Notifications are on.' : 'Your browser blocked notifications.';
+      } catch { feedback.textContent = 'Notifications are not available here.'; }
+    }));
+  }
   actions.append(button('Sign out','subtle',async () => {
     try { await call('logout'); gate('Signed out. Open the current invitation link to return.'); }
     catch(error) { feedback.textContent = error.message; }
@@ -855,6 +1017,24 @@ async function avatarData(file) {
   } finally { image.close(); }
 }
 $('groupFilter').addEventListener('input',e => { searchTerm = e.target.value.trim(); groupMark = ''; groupsView(); });
+$('starredButton').addEventListener('click',async () => {
+  if (!group) return;
+  try {
+    const data = await call(null,null,new URLSearchParams({group:String(activeId),starred:'1'}));
+    const box = el('ul','search-list');
+    if (!data.messages.length) box.append(el('li','secondary','No starred messages in this group yet.'));
+    for (const m of data.messages) {
+      const row = el('li');
+      const b = el('button','search-hit'); b.type = 'button';
+      const who = members.get(m.memberId)?.username || 'Member';
+      b.append(el('strong','',who),el('span','search-body',m.body || ''),el('span','search-time',shortTime(m.sentAt)));
+      b.setAttribute('aria-label',`Go to starred message from ${who}`);
+      b.addEventListener('click',() => jumpTo(m.id));
+      row.append(b); box.append(row);
+    }
+    $('searchResults').replaceChildren(box); $('searchResults').hidden = false;
+  } catch (error) { fail(error); }
+});
 $('searchButton').addEventListener('click',() => {
   const bar = $('searchBar'); bar.hidden = !bar.hidden;
   if (!bar.hidden) $('searchInput').focus(); else closeSearch();
@@ -905,6 +1085,7 @@ async function joinInvite() {
   try {
     const result = await call('join',{invite});
     invite = '';
+    if (result.pending) { $('status').textContent = 'Request sent. An admin of that group will approve you.'; return; }
     await reload(result.group);
     document.body.classList.add('rooming');
   } catch (error) {

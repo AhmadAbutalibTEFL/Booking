@@ -23,7 +23,8 @@ const fileKinds = {
   'application/vnd.ms-excel': 'file',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'file',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'file',
-  'audio/webm': 'voice', 'audio/ogg': 'voice', 'audio/mp4': 'voice', 'audio/mpeg': 'voice'
+  'audio/webm': 'voice', 'audio/ogg': 'voice', 'audio/mp4': 'voice', 'audio/mpeg': 'voice',
+  'video/mp4': 'video', 'video/webm': 'video'
 };
 const groupMemberCap = 60;
 const permissionKeys = ['send', 'add', 'edit_info', 'remove', 'pin', 'delete_others', 'invite', 'manage_admins'];
@@ -146,17 +147,27 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     await tq(`insert into ${table('group_member')}(group_id,member_id,role) values ($1,$2,$3)
       on conflict(group_id,member_id) do nothing`, [groupId, memberId, finalRole]);
   }
+  async function joinOrRequest(tq, groupId, memberId) {
+    if (!groupId) return 'joined';
+    const { rows: [group] } = await tq(`select join_rule as rule from ${table('chat_group')} where id=$1`, [groupId]);
+    if (group && group.rule === 'approval') {
+      await tq(`insert into ${table('group_join_request')}(group_id,member_id) values ($1,$2) on conflict do nothing`, [groupId, memberId]);
+      return 'requested';
+    }
+    await joinGroup(tq, groupId, memberId);
+    return 'joined';
+  }
   async function login(req, res, body) {
     const ip = ipFor(req);
     await limit(res, 'entry', ip, 36, 600);
     const { generation, groupId } = await inviteLookup(body.invite);
     const { username, key } = nameFrom(body.username);
     if (typeof body.pin !== 'string' || !/^[0-9]{4}$/.test(body.pin)) throw issue(400, 'Enter a 4-digit PIN.');
-    let id;
+    let id, outcome = 'joined';
     if (body.action === 'register') {
       await limit(res, 'create', ip, 8, 3600);
       // Keep the pilot room and profile payloads bounded, including concurrent joins.
-      id = await db.transaction(async tq => {
+      ({ created: id, outcome } = await db.transaction(async tq => {
         const { rows: [room] } = await tq(`select generation from ${table('room')} where id=1 for update`);
         if (room.generation !== generation) throw issue(401, 'The invitation has changed.');
         const { rows: [{ total }] } = await tq(`select count(*)::int as total from ${table('member')}`);
@@ -165,9 +176,9 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
           values ($1,$2,$3) on conflict(username_key) do nothing returning id`, [username, key, await hashPin(pepper, body.pin)]);
         if (!result.rows.length) throw issue(409, 'That username is already in use. Sign in to it or pick a different name.');
         const created = result.rows[0].id;
-        await joinGroup(tq, groupId, created);
-        return created;
-      });
+        const outcome = await joinOrRequest(tq, groupId, created);
+        return { created, outcome };
+      }));
     } else {
       await limit(res, 'pin', key, 5, 3600);
       await limit(res, 'pin-ip', ip, 15, 3600);
@@ -186,7 +197,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     await q(`delete from ${table('session')} where expires_at<clock_timestamp()`);
     await q(`delete from ${table('rate_bucket')} where expires_at<clock_timestamp()-interval '1 hour'`);
     res.setHeader('Set-Cookie', sessionCookie(token, seconds));
-    return json(res, 200, { joined: true, group: groupId || null });
+    return json(res, 200, { joined: outcome === 'joined', pending: outcome === 'requested', group: groupId || null });
   }
   async function authorized(req, fn) {
     const token = getSession(req);
@@ -204,6 +215,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     const id = integer(groupId);
     if (!id) throw issue(400, 'Choose a group.');
     const { rows: [row] } = await tq(`select g.id,g.name,g.description,g.permissions,g.invite_token,
+      g.join_rule as "joinRule",g.disappear_seconds as "disappear",
       g.avatar is not null as "hasAvatar",g.avatar_rev as "avatarRev",gm.role,gm.muted,gm.notify,gm.last_read as "lastRead"
       from ${table('group_member')} gm join ${table('chat_group')} g on g.id=gm.group_id
       where gm.group_id=$1 and gm.member_id=$2`, [id, memberId]);
@@ -216,7 +228,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
   }
   async function groupList(tq, memberId) {
     return (await tq(`select g.id,g.name,g.description,g.avatar is not null as "hasAvatar",g.avatar_rev as "avatarRev",
-        g.permissions,gm.role,gm.last_read as "lastRead",gm.muted,gm.notify,
+        g.permissions,gm.role,gm.last_read as "lastRead",gm.muted,gm.notify,g.join_rule as "joinRule",g.disappear_seconds as "disappear",
         (select count(*)::int from ${table('group_member')} x where x.group_id=g.id) as "memberCount",
         (select count(*)::int from ${table('message')} m where m.group_id=g.id and m.id>gm.last_read and m.member_id<>$1
           and m.deleted_at is null
@@ -256,15 +268,32 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         join ${table('member')} mem on mem.id=m.member_id
         where p.group_id=$1 order by p.pinned_at desc limit 5`, [active.id])).rows
       .map(row => ({ id: row.id, at: row.at, username: row.username, body: row.deletedAt ? null : row.body }));
+    let requests = [];
+    if (active.role === 'owner' || active.role === 'admin') {
+      requests = (await tq(`select r.member_id as id,mem.username,r.created_at as "at"
+        from ${table('group_join_request')} r join ${table('member')} mem on mem.id=r.member_id
+        where r.group_id=$1 order by r.created_at`, [active.id])).rows;
+    }
     const group = { id: active.id, name: active.name, description: active.description, hasAvatar: active.hasAvatar,
       avatarRev: active.avatarRev, role: active.role, permissions: active.permissions, memberCount: active.memberCount,
-      muted: active.muted, notify: active.notify, pins };
+      muted: active.muted, notify: active.notify, pins,
+      joinRule: active.joinRule, disappear: active.disappear, requests };
+    if (url.searchParams.has('starred')) {
+      const { rows } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
+          m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,true as starred
+        from ${table('message_star')} st join ${table('message')} m on m.id=st.message_id
+        where st.member_id=$2 and m.group_id=$1 and m.deleted_at is null
+          and (m.expires_at is null or m.expires_at > clock_timestamp())
+        order by st.starred_at desc limit ${searchSize}`, [active.id, id]);
+      return { me: id, profile, groups, group, members, messages: rows, votes: [], replyTo: {}, older: false, moreNew: false, starred: true };
+    }
     const search = (url.searchParams.get('q') || '').trim().slice(0, 80);
     if (search) {
       const { rows } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
           m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded
         from ${table('message')} m
         where m.group_id=$1 and m.body ilike $2 escape '\\' and m.deleted_at is null
+          and (m.expires_at is null or m.expires_at > clock_timestamp())
           and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$3)
         order by m.id desc limit ${searchSize}`, [active.id, `%${search.replace(/[\\%_]/g, c => `\\${c}`)}%`, id]);
       return { me: id, profile, groups, group, members, messages: rows, votes: [], replyTo: {}, older: false, moreNew: false, search };
@@ -278,10 +307,12 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     if (anchor) { extra = 'and m.id >= $3'; params.push(anchor); }
     const { rows: fetched } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",
         m.reply_to as "replyTo",m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,
+        m.expires_at as "expiresAt",exists(select 1 from ${table('message_star')} st where st.message_id=m.id and st.member_id=$2) as starred,
         a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
         a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
       from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
       where m.group_id=$1 and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$2)
+        and (m.expires_at is null or m.expires_at > clock_timestamp())
         ${extra}
       order by m.id ${after || anchor ? 'asc' : 'desc'} limit ${pageSize + 1}`, params);
     const hasMore = fetched.length > pageSize;
@@ -294,10 +325,11 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
     if (watched.length) {
       const rows = (await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
           m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,
+          m.expires_at as "expiresAt",exists(select 1 from ${table('message_star')} st where st.message_id=m.id and st.member_id=$2) as starred,
           a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
           a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
         from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
-        where m.group_id=$1 and m.id=any($2::int[])`, [active.id, watched])).rows;
+        where m.group_id=$1 and m.id=any($3::int[])`, [active.id, id, watched])).rows;
       for (const row of rows) messages.push(shape(row));
     }
     const ids = [...new Set([...messages.map(m => m.id), ...clientIds])];
@@ -311,7 +343,29 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         where m.id=any($1::int[])`, [replyIds])).rows;
       for (const row of rows) replyTo[row.id] = { id: row.id, body: row.deletedAt ? null : row.body, username: row.username };
     }
-    return { me: id, profile, groups, group, members, messages, votes, replyTo,
+    const ballots = {};
+    if (ids.length) {
+      const rows = (await tq(`select b.id,b.message_id as "messageId",b.kind,b.question,b.multiple,
+          b.starts_at as "startsAt",b.place from ${table('ballot')} b where b.message_id=any($1::int[])`, [ids])).rows;
+      if (rows.length) {
+        const options = (await tq(`select o.id,o.ballot_id as "ballotId",o.label,o.position
+          from ${table('ballot_option')} o where o.ballot_id=any($1::int[]) order by o.position,o.id`,
+        [rows.map(r => r.id)])).rows;
+        const votes = (await tq(`select v.ballot_id as "ballotId",v.option_id as "optionId",v.member_id as "memberId"
+          from ${table('ballot_vote')} v where v.ballot_id=any($1::int[])`, [rows.map(r => r.id)])).rows;
+        for (const row of rows) {
+          ballots[row.messageId] = { id: row.id, kind: row.kind, question: row.question, multiple: row.multiple,
+            startsAt: row.startsAt, place: row.place,
+            options: options.filter(o => o.ballotId === row.id).map(o => ({
+              id: o.id, label: o.label,
+              votes: votes.filter(v => v.optionId === o.id).length,
+              mine: votes.some(v => v.optionId === o.id && v.memberId === id)
+            })) };
+        }
+      }
+    }
+    for (const message of messages) if (ballots[message.id]) message.ballot = ballots[message.id];
+    return { me: id, profile, groups, group, members, messages, votes, replyTo, ballots,
       older, moreNew: Boolean((after || anchor) && hasMore) };
   }
   function shape(row) {
@@ -342,15 +396,16 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
       await limit(res, 'join', String(member), 20, 3600);
       const { groupId } = await inviteLookup(body.invite);
       if (!groupId) throw issue(400, 'That invitation does not open a group.');
-      await db.transaction(async tq => {
-        await joinGroup(tq, groupId, member);
-        await log(tq, groupId, member, 'member.join');
+      const outcome = await db.transaction(async tq => {
+        const result = await joinOrRequest(tq, groupId, member);
+        if (result === 'joined') await log(tq, groupId, member, 'member.join');
+        return result;
       });
-      return json(res, 200, { ok: true, group: groupId });
+      return json(res, 200, { ok: true, group: groupId, pending: outcome === 'requested' });
     }
     // Expensive decoding outside DB locks, but only after a valid session and rate check.
     const limits = { avatar: [12, 3600], send: [30, 60], react: [45, 60], presence: [65, 60], edit: [30, 60],
-      delete: [30, 60], attach: [24, 600], pin: [40, 600], forward: [30, 600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
+      delete: [30, 60], attach: [24, 600], pin: [40, 600], forward: [30, 600], star: [60, 600], vote: [60, 60], poll: [10, 3600], event: [10, 3600], disappear: [10, 3600], approve: [30, 3600], joinrule: [10, 3600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
       add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600] };
     const rule = Object.hasOwn(limits, body.action) ? limits[body.action] : null;
     if (!rule) throw issue(400, 'Unknown room action.');
@@ -373,8 +428,10 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         }
         // Serialize message allocation and commit so polling by increasing ID cannot miss a late commit.
         await tq(`select pg_advisory_xact_lock(638797001)`);
-        const sent = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,reply_to) values ($1,$2,$3,$4,$5)
-          on conflict(member_id,client_id) do nothing returning id`, [id, body.clientId, text, group.id, replyTo || null]);
+        const sent = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,reply_to,expires_at)
+          values ($1,$2,$3,$4,$5,case when $6::int > 0 then clock_timestamp()+$6*interval '1 second' end)
+          on conflict(member_id,client_id) do nothing returning id`,
+        [id, body.clientId, text, group.id, replyTo || null, group.disappear || 0]);
         await tq(`update ${table('group_member')} set typing_until=null where group_id=$1 and member_id=$2`, [group.id, id]);
         return { id: sent.rows[0]?.id || (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id };
       }
@@ -408,9 +465,10 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         if (bytes.length > fileLimit) throw issue(413, 'That picture is still too large after shrinking. Try another one.');
         const duration = kind === 'voice' ? Math.min(Math.max(integer(body.duration) || 0, 0), 600000) : null;
         await tq(`select pg_advisory_xact_lock(638797001)`);
-        const inserted = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,reply_to,kind)
-          values ($1,$2,$3,$4,$5,$6) on conflict(member_id,client_id) do nothing returning id`,
-        [id, body.clientId, caption || cleanName, group.id, replyTo || null, kind]);
+        const inserted = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,reply_to,kind,expires_at)
+          values ($1,$2,$3,$4,$5,$6,case when $7::int > 0 then clock_timestamp()+$7*interval '1 second' end)
+          on conflict(member_id,client_id) do nothing returning id`,
+        [id, body.clientId, caption || cleanName, group.id, replyTo || null, kind, group.disappear || 0]);
         const messageId = inserted.rows[0]?.id
           || (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id;
         if (inserted.rows.length) {
@@ -567,6 +625,95 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         await tq(`update ${table('chat_group')} set permissions=$2 where id=$1`, [group.id, JSON.stringify(next)]);
         await log(tq, group.id, id, 'group.permissions');
         return { ok: true, permissions: next };
+      }
+      if (body.action === 'star') {
+        const message = integer(body.message);
+        const { rows } = await tq(`select m.id from ${table('message')} m join ${table('group_member')} gm
+          on gm.group_id=m.group_id and gm.member_id=$2 where m.id=$1`, [message, id]);
+        if (!rows.length) throw issue(404, 'That message is not here.');
+        if (body.on === false) await tq(`delete from ${table('message_star')} where message_id=$1 and member_id=$2`, [message, id]);
+        else await tq(`insert into ${table('message_star')}(message_id,member_id) values ($1,$2) on conflict do nothing`, [message, id]);
+        return { ok: true };
+      }
+      if (body.action === 'disappear') {
+        const group = await membership(tq, body.group, id);
+        if (!can(group.role, group.permissions, 'edit_info')) throw issue(403, 'Only administrators can change this.');
+        const seconds = [0, 86400, 604800, 2592000].includes(Number(body.seconds)) ? Number(body.seconds) : 0;
+        await tq(`update ${table('chat_group')} set disappear_seconds=$2 where id=$1`, [group.id, seconds]);
+        await log(tq, group.id, id, 'group.disappear', String(seconds));
+        return { ok: true, seconds };
+      }
+      if (body.action === 'poll' || body.action === 'event') {
+        const group = await membership(tq, body.group, id);
+        if (!can(group.role, group.permissions, 'send')) throw issue(403, 'Only administrators can send messages here.');
+        const isEvent = body.action === 'event';
+        const question = typeof body.question === 'string' ? body.question.normalize('NFKC').trim().slice(0, 200) : '';
+        if (!question) throw issue(400, isEvent ? 'Give the event a name.' : 'Write the question first.');
+        const labels = isEvent ? ['Going', 'Not going']
+          : [...new Set((Array.isArray(body.options) ? body.options : []).map(o => String(o).normalize('NFKC').trim().slice(0, 80)).filter(Boolean))].slice(0, 10);
+        if (labels.length < 2) throw issue(400, 'Add at least two choices.');
+        const startsAt = isEvent && body.startsAt ? new Date(body.startsAt) : null;
+        if (isEvent && (!startsAt || Number.isNaN(startsAt.getTime()))) throw issue(400, 'Choose when it starts.');
+        const place = isEvent && typeof body.place === 'string' ? body.place.normalize('NFKC').trim().slice(0, 120) : null;
+        if (typeof body.clientId !== 'string' || !uuidPattern.test(body.clientId)) throw issue(400, 'Missing message reference.');
+        await tq(`select pg_advisory_xact_lock(638797001)`);
+        const inserted = await tq(`insert into ${table('message')}(member_id,client_id,body,group_id,expires_at)
+          values ($1,$2,$3,$4,case when $5::int > 0 then clock_timestamp()+$5*interval '1 second' end)
+          on conflict(member_id,client_id) do nothing returning id`,
+        [id, body.clientId, question, group.id, group.disappear || 0]);
+        if (!inserted.rows.length) return { id: (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id };
+        const messageId = inserted.rows[0].id;
+        const ballot = (await tq(`insert into ${table('ballot')}(message_id,kind,question,multiple,starts_at,place)
+          values ($1,$2,$3,false,$4,$5) returning id`, [messageId, isEvent ? 'event' : 'poll', question, startsAt, place])).rows[0];
+        for (const [index, label] of labels.entries()) {
+          await tq(`insert into ${table('ballot_option')}(ballot_id,label,position) values ($1,$2,$3)`, [ballot.id, label, index]);
+        }
+        return { id: messageId };
+      }
+      if (body.action === 'vote') {
+        const ballotId = integer(body.poll);
+        const optionId = integer(body.option);
+        const { rows: [row] } = await tq(`select b.id,b.multiple from ${table('ballot')} b
+          join ${table('message')} m on m.id=b.message_id
+          join ${table('group_member')} gm on gm.group_id=m.group_id and gm.member_id=$2
+          where b.id=$1`, [ballotId, id]);
+        if (!row) throw issue(404, 'That poll is not here.');
+        const { rows: [option] } = await tq(`select id from ${table('ballot_option')} where id=$1 and ballot_id=$2`, [optionId, ballotId]);
+        if (!option) throw issue(400, 'Choose one of the answers.');
+        const { rows: [mine] } = await tq(`select option_id as "optionId" from ${table('ballot_vote')}
+          where ballot_id=$1 and member_id=$2 and option_id=$3`, [ballotId, id, optionId]);
+        if (mine) await tq(`delete from ${table('ballot_vote')} where option_id=$1 and member_id=$2`, [optionId, id]);
+        else {
+          if (!row.multiple) await tq(`delete from ${table('ballot_vote')} where ballot_id=$1 and member_id=$2`, [ballotId, id]);
+          await tq(`insert into ${table('ballot_vote')}(ballot_id,option_id,member_id) values ($1,$2,$3)
+            on conflict do nothing`, [ballotId, optionId, id]);
+        }
+        return { ok: true };
+      }
+      if (body.action === 'joinrule') {
+        const group = await membership(tq, body.group, id);
+        if (!can(group.role, group.permissions, 'manage_admins')) throw issue(403, 'Only administrators can change this.');
+        const rule = body.rule === 'approval' ? 'approval' : 'open';
+        await tq(`update ${table('chat_group')} set join_rule=$2 where id=$1`, [group.id, rule]);
+        await log(tq, group.id, id, 'group.joinrule', rule);
+        return { ok: true, rule };
+      }
+      if (body.action === 'approve') {
+        const group = await membership(tq, body.group, id);
+        if (!can(group.role, group.permissions, 'add')) throw issue(403, 'Only administrators can approve people here.');
+        const target = integer(body.member);
+        const { rows: [request] } = await tq(`select member_id from ${table('group_join_request')}
+          where group_id=$1 and member_id=$2`, [group.id, target]);
+        if (!request) throw issue(404, 'That request is gone.');
+        if (body.on === false) {
+          await tq(`delete from ${table('group_join_request')} where group_id=$1 and member_id=$2`, [group.id, target]);
+          await log(tq, group.id, id, 'member.decline', String(target));
+        } else {
+          await joinGroup(tq, group.id, target);
+          await tq(`delete from ${table('group_join_request')} where group_id=$1 and member_id=$2`, [group.id, target]);
+          await log(tq, group.id, id, 'member.approve', String(target));
+        }
+        return { ok: true };
       }
       if (body.action === 'notify') {
         const group = await membership(tq, body.group, id);

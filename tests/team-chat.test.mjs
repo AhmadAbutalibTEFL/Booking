@@ -32,6 +32,7 @@ before(async () => {
   await storage.exec(await readFile('supabase/migrations/20261228020000_team_chat_groups.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228030000_team_chat_media.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228040000_team_chat_pins.sql','utf8'));
+  await storage.exec(await readFile('supabase/migrations/20261228050000_team_chat_extras.sql','utf8'));
   await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
   const db = {
     query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
@@ -62,9 +63,9 @@ after(async () => {
 test('migration restricts room and booking access to their own roles',async () => {
   const {rows} = await storage.query(`select cls.relname,cls.relrowsecurity from pg_class cls join pg_namespace ns on ns.oid=cls.relnamespace
    where ns.nspname='bmc_team_chat' and cls.relkind='r'`);
-  assert.equal(rows.length,12); assert.ok(rows.every(r=>r.relrowsecurity));
+  assert.equal(rows.length,17); assert.ok(rows.every(r=>r.relrowsecurity));
   for (const candidate of ['anon','authenticated','local_chat_login']) {
-    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment','message_pin']) {
+    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment','message_pin','message_star','ballot','ballot_vote','group_join_request']) {
       const access = (await storage.query(`select has_table_privilege($1,$2,'select') as chat,
         has_table_privilege($1,'public.booking_test','select') as booking`,[candidate,`bmc_team_chat.${table}`])).rows[0];
       assert.deepEqual(access,{chat:candidate==='local_chat_login',booking:false});
@@ -288,6 +289,50 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.equal(gradeLog.status(),200);
     assert.ok((await gradeLog.json()).entries.length >= 2);
     assert.equal((await get(phone,`?log=${gradeIdNow}`)).status(),403);
+
+    // Polls, events, stars, disappearing messages and join requests
+    const gradeId2 = (await (await get(desktop)).json()).groups.find(g => g.name === 'Grade 6').id;
+    const pollRes = await post(desktop,'poll',{group:gradeId2,question:'Which day suits everyone?',options:['Monday','Tuesday'],clientId:randomUUID()});
+    assert.equal(pollRes.status(),200);
+    const pollId = (await pollRes.json()).id;
+    await x.bringToFront();
+    await x.getByText('Which day suits everyone?',{exact:true}).waitFor();
+    await x.getByRole('button',{name:'Monday, 0 votes'}).click();
+    await x.getByRole('button',{name:'Monday, 1 vote'}).waitFor();
+    await y.bringToFront();
+    await y.getByRole('button',{name:'Monday, 1 vote'}).click();
+    await y.getByRole('button',{name:'Monday, 2 votes'}).waitFor();
+    const eventRes = await post(desktop,'event',{group:gradeId2,question:'Staff meeting',startsAt:new Date(Date.now()+86400000).toISOString(),place:'Room 4',clientId:randomUUID()});
+    assert.equal(eventRes.status(),200);
+    await msg(y,'Staff meeting').waitFor();
+    await y.getByRole('button',{name:'Going, 0 votes',exact:true}).click();
+    await y.getByRole('button',{name:'Going, 1 vote',exact:true}).waitFor();
+    await x.bringToFront();
+    await x.getByRole('button',{name:'Actions for message from Omar'}).first().click();
+    await x.getByRole('button',{name:'Star message'}).click();
+    await x.getByRole('button',{name:'Search this group'}).click();
+    await x.getByRole('button',{name:'Show starred messages'}).click();
+    await x.getByRole('button',{name:'Go to starred message from Omar'}).first().waitFor();
+    await x.getByRole('button',{name:'Close search'}).click();
+    assert.equal((await post(desktop,'disappear',{group:gradeId2,seconds:86400})).status(),200);
+    const tmpId = (await (await post(desktop,'send',{group:gradeId2,text:'This one disappears',clientId:randomUUID()})).json()).id;
+    const afterSend = await (await get(desktop,`?group=${gradeId2}`)).json();
+    assert.ok(afterSend.messages.find(m => m.id === tmpId)?.expiresAt);
+    assert.equal((await post(desktop,'joinrule',{group:gradeId2,rule:'approval'})).status(),200);
+    const layla = await browser.newContext({ignoreHTTPSErrors:true});
+    const laylaPage = await layla.newPage();
+    await open(laylaPage,'Layla','9182');
+    const joinRes = await post(layla,'join',{invite:groupInvite});
+    assert.equal((await joinRes.json()).pending,true);
+    assert.equal((await get(layla,`?group=${gradeId2}`)).status(),403);
+    const withRequests = await (await get(desktop,`?group=${gradeId2}`)).json();
+    const request = withRequests.group.requests.find(r => r.username === 'Layla');
+    assert.ok(request);
+    assert.equal((await post(layla,'approve',{group:gradeId2,member:request.id,on:true})).status(),403);
+    assert.equal((await post(desktop,'approve',{group:gradeId2,member:request.id,on:true})).status(),200);
+    assert.equal((await get(layla,`?group=${gradeId2}`)).status(),200);
+    await layla.close();
+    assert.equal((await post(desktop,'joinrule',{group:gradeId2,rule:'open'})).status(),200);
 
     // Server-side permissions: only admins may send, then Omar is promoted.
     const desktopState = await (await get(desktop)).json();

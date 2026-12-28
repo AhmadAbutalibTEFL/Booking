@@ -55,6 +55,7 @@
         </header>
         <div id="searchBar" class="search-bar" hidden>
           <input id="searchInput" type="search" aria-label="Search messages" placeholder="Search messages" autocomplete="off">
+          <button id="starredButton" class="subtle" type="button" aria-label="Show starred messages">Starred</button>
           <button id="searchClose" class="icon-button" type="button" aria-label="Close search">×</button>
         </div>
         <div id="searchResults" class="search-results" hidden></div>
@@ -81,6 +82,7 @@
             <input id="fileInput" type="file" hidden accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt">
             <button id="voiceButton" class="icon-button" type="button" aria-label="Record a voice note" title="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
             <button id="emojiButton" class="icon-button" type="button" aria-label="Emoji" title="Emoji">☺</button>
+            <button id="moreButton" class="icon-button" type="button" aria-label="More" title="More">⋯</button>
             <label for="text" class="visually-hidden">Message</label><textarea id="text" placeholder="Write a message…" rows="1" maxlength="2000" dir="auto" enterkeyhint="send"></textarea><button class="send" id="send" aria-label="Send message" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 17-6-6 17-3-8-8-3Z"/><path d="m11 13 4-4"/></svg></button></div>
         </form>
       </div>

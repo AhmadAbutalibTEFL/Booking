@@ -1375,3 +1375,72 @@ dialog::backdrop {
   padding: 0 3px;
   font-weight: 700;
 }
+.ballot {
+  display: grid;
+  gap: 5px;
+  margin: 3px 0 4px;
+  min-width: 210px;
+}
+.ballot-q {
+  font-size: 14px;
+}
+.ballot-when {
+  font-size: 12px;
+  color: var(--teal);
+  font-weight: 650;
+}
+.ballot-option {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 7px 10px;
+  font-size: 13px;
+  text-align: start;
+}
+.ballot-option.mine {
+  border-color: var(--teal);
+  background: var(--soft);
+  font-weight: 650;
+}
+.ballot-count {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.poll-fields {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.msg-video {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  border-radius: 12px;
+  margin: 2px 0 4px;
+  background: #000;
+}
+@media (max-width: 700px) {
+  .compose-row {
+    gap: 4px;
+  }
+  .compose-row .icon-button {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+  }
+  .compose-row .icon-button svg {
+    width: 19px;
+    height: 19px;
+  }
+  .compose-row textarea {
+    padding: 10px 11px;
+    font-size: 15px;
+  }
+  .send {
+    width: 40px;
+    height: 40px;
+  }
+}

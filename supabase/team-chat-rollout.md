@@ -48,3 +48,11 @@ Files and pictures live in the chat database, not in object storage: each file i
 `vercel.json` now allows the microphone on `/team-chat/` only (voice notes) and adds `media-src 'self'` to that page's content security policy. Every other page keeps the stricter policy.
 
 Invitations are now per group. The original entry invite still opens group 1 and still revokes every session when rotated; each group's own link is separate and is replaced from the group information screen.
+
+## Polls, events, stars and join requests (2026-12-28)
+
+One more add-only migration: `migrations/20261228050000_team_chat_extras.sql` - message stars, disappearing messages per group, polls and events, and join requests. It also allows video messages. No environment changes.
+
+Disappearing messages only affect new messages: a group set to 24 hours stamps each new message with an expiry and stops showing it after that. Nothing is deleted early, and turning the setting off does not bring expired messages back.
+
+Groups can be set to "ask an admin" instead of "anyone with the link": a person opening the invite then waits in the join requests list in the group information screen until an admin approves or declines.
