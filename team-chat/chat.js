@@ -10,10 +10,13 @@ const composer = $('text');
 const modal = $('dialog');
 let invite = /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] || '';
 if (location.hash) history.replaceState(null,'',location.pathname);
-let mode = 'register', me = 0, generation = 0, older = false, pinned = true;
+let mode = 'register', me = 0, profile = null, groups = [], group = null;
+let pendingJoin = '';
+let members = new Map(), messages = new Map(), votes = new Map(), replyIndex = {};
+let older = false, pinned = true, rangePaused = false, requestedAnchor = 0;
 let timer, busy = false, rerun = false, heartbeat = 0, typingSent = 0, reading = 0, savingRead = false, readWanted = 0;
-let pending = null, rangePaused = false, requestedAnchor = 0, messageMarks = new Map(), peopleMark = '';
-let messages = new Map(), members = new Map(), votes = new Map();
+let messageMarks = new Map(), groupMark = '', peopleMark = '', activeId = 0, replyTarget = null;
+let searchTerm = '', searchTimer = 0, pending = null, groupInvite = '';
 
 function el(tag, cls = '', text = '') {
   const node = document.createElement(tag);
@@ -23,6 +26,12 @@ function el(tag, cls = '', text = '') {
 }
 function button(text, cls, click, label = text) {
   const b = el('button',cls,text); b.type = 'button'; b.setAttribute('aria-label',label); b.addEventListener('click',click); return b;
+}
+function icon(paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
+  for (const d of paths) { const p = document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',d); svg.append(p); }
+  return svg;
 }
 async function call(action, payload, params) {
   const url = api + (params ? `?${params}` : '');
@@ -37,12 +46,13 @@ async function call(action, payload, params) {
 }
 function gate(message, error = '') {
   if (modal.open) modal.close();
-  generation++; me = 0; clearTimeout(timer); heartbeat = 0; busy = false; rerun = false;
-  messages = new Map(); members = new Map(); votes = new Map(); messageMarks = new Map(); peopleMark = ''; pending = null;
-  rangePaused = false; requestedAnchor = 0; reading = 0; readWanted = 0; savingRead = false; pinned = true;
-  messageList.replaceChildren(); $('people').replaceChildren(); composer.value = ''; $('pin').value = '';
+  me = 0; profile = null; groups = []; group = null; activeId = 0; clearTimeout(timer); heartbeat = 0; busy = false; rerun = false;
+  messages = new Map(); members = new Map(); votes = new Map(); replyIndex = {}; messageMarks = new Map(); groupMark = ''; peopleMark = '';
+  rangePaused = false; requestedAnchor = 0; reading = 0; readWanted = 0; savingRead = false; pinned = true; replyTarget = null;
+  messageList.replaceChildren(); $('groups').replaceChildren(); composer.value = ''; $('pin').value = '';
   $('room').hidden = true; $('welcome').hidden = false; $('entry').hidden = !invite;
   $('gateCopy').textContent = message; $('gateError').textContent = error;
+  document.title = 'Team Room · BookMyClass';
 }
 window.addEventListener('hashchange',() => {
   const nextInvite = /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] || '';
@@ -50,10 +60,11 @@ window.addEventListener('hashchange',() => {
   if (!nextInvite) return;
   invite = nextInvite;
   if (!me) gate('Pick a username and PIN, or return to your existing profile.');
-  else refreshSoon();
+  else joinInvite();
 });
 function fail(error) {
   if (error.status === 401 && me) return gate(invite ? 'Use the new invitation to return to your profile.' : 'Open the current invitation link to continue.',error.message);
+  if (error.status === 403) { $('status').textContent = error.message; refreshSoon(); return; }
   $('status').textContent = error.message;
 }
 function selectMode(value) {
@@ -71,17 +82,23 @@ $('join').addEventListener('submit', async e => {
   if (!invite || $('joinButton').disabled) return;
   $('joinButton').disabled = true; $('gateError').textContent = '';
   try {
-    await call(mode,{invite,username:$('username').value,pin:$('pin').value});
+    const result = await call(mode,{invite,username:$('username').value,pin:$('pin').value});
+    pendingJoin = result.pending ? 'Request sent. An admin of that group will approve you.' : '';
     invite = ''; $('pin').value = '';
-    await enter(await call());
+    const data = await call(); bump(); absorb(data,true);
+    $('welcome').hidden = true; $('room').hidden = false;
+    if (groups.length) await openGroup(groups[0].id);
+    else { render(); if (pendingJoin) $('status').textContent = pendingJoin; }
   } catch (error) { $('gateError').textContent = error.message; if (!invite) gate('Reopen the current invite to continue.',error.message); }
   finally { $('joinButton').disabled = false; }
 });
+
+function initialsOf(name) { return (name || '?').split(/[\s._-]+/u).slice(0,2).map(s => [...s][0] || '').join('').toLocaleUpperCase(); }
 function avatar(member, online = false) {
   const username = member?.username || '?';
   const a = el('span',`avatar${online && member.online ? ' avatar-online' : ''}`);
   a.setAttribute('aria-hidden','true');
-  const initials = el('span','',username.split(/[\s._-]+/u).slice(0,2).map(s => [...s][0] || '').join('').toLocaleUpperCase());
+  const initials = el('span','',initialsOf(username));
   a.append(initials);
   if (member?.hasAvatar) {
     const img = el('img'); img.alt = ''; img.width = 36; img.height = 36; img.decoding = 'async';
@@ -91,22 +108,71 @@ function avatar(member, online = false) {
   }
   return a;
 }
-function memberRow(user) {
-  const row = el('li',`member-row${user.id === me ? ' current' : ''}`);
-  const detail = el('div');
-  const name = el('span','name',user.username); name.dir='auto';
-  detail.append(name,el('span','meta',`${user.id === me ? 'You · ' : ''}${user.online ? 'Online' : 'Offline'}`));
-  row.append(avatar(user,true),detail); return row;
+function groupAvatar(item) {
+  const a = el('span','group-avatar');
+  a.setAttribute('aria-hidden','true');
+  const initials = el('span','',initialsOf(item.name));
+  a.append(initials);
+  if (item.hasAvatar) {
+    const img = el('img'); img.alt = ''; img.width = 44; img.height = 44; img.decoding = 'async';
+    img.addEventListener('load',() => { initials.hidden = true; });
+    img.addEventListener('error',() => { img.removeAttribute('src'); initials.hidden = false; });
+    img.src = `${api}?gavatar=${item.id}&v=${item.avatarRev}`; a.append(img);
+  }
+  return a;
+}
+function shortTime(value) {
+  const date = new Date(value);
+  const same = new Date().toDateString() === date.toDateString();
+  return same ? stamp.format(date) : day.format(date).replace(/,?\s*\d{4}$/,'');
+}
+function groupRow(item) {
+  const row = el('li',`group-row${item.id === activeId ? ' current' : ''}`);
+  const open = el('button','group-open');
+  open.type = 'button';
+  open.setAttribute('aria-label',`Open ${item.name}${item.unread ? `, ${item.unread} unread` : ''}`);
+  open.addEventListener('click',() => openGroup(item.id));
+  const copy = el('div','group-copy');
+  const top = el('div','group-top');
+  const name = el('span','group-title',item.name); name.dir = 'auto';
+  top.append(name);
+  if (item.last) top.append(el('span','group-time',shortTime(item.last.sentAt)));
+  const bottom = el('div','group-bottom');
+  const preview = item.last
+    ? `${item.last.memberId === me ? 'You: ' : ''}${item.last.body ? item.last.body.slice(0,60) : 'Message deleted'}`
+    : 'No messages yet';
+  bottom.append(el('span','group-preview',preview));
+  if (item.muted) bottom.append(el('span','mute-mark','🔇'));
+  if (item.unread) bottom.append(el('span','badge',item.unread > 99 ? '99+' : String(item.unread)));
+  copy.append(top,bottom);
+  open.append(groupAvatar(item),copy);
+  row.append(open);
+  return row;
+}
+function groupsView() {
+  const list = groups.filter(g => !searchTerm || g.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  $('groupCount').textContent = String(groups.length);
+  $('noGroups').hidden = groups.length > 0;
+  const mark = JSON.stringify(groups.map(g => [g.id,g.name,g.unread,g.muted,g.hasAvatar,g.avatarRev,g.role,g.last?.id,g.last?.body,g.memberCount]));
+  if (mark !== groupMark) { $('groups').replaceChildren(...list.map(groupRow)); groupMark = mark; }
+  const unread = groups.filter(g => !g.muted).reduce((sum,g) => sum + g.unread,0);
+  document.title = unread ? `(${unread}) Team Room · BookMyClass` : 'Team Room · BookMyClass';
 }
 function membersView() {
-  const people = [...members.values()].sort((a,b) => (b.id === me)-(a.id === me) || b.online-a.online || a.username.localeCompare(b.username));
+  if (!group) return;
+  const people = [...members.values()];
   const online = people.filter(p => p.online).length;
-  $('onlineText').textContent = online ? `${online} online` : `${people.length} ${people.length === 1 ? 'member' : 'members'}`;
-  $('peopleCount').textContent = String(people.length);
-  const memberStamp = JSON.stringify(people.map(p => [p.id,p.online,p.avatarRev]));
-  if (peopleMark !== memberStamp) {
-    $('people').replaceChildren(...people.map(memberRow));
-    $('profileButton').replaceChildren(avatar(members.get(me),true)); peopleMark = memberStamp;
+  $('groupName').textContent = group.name;
+  $('groupSub').textContent = `${people.length} ${people.length === 1 ? 'member' : 'members'}${online ? ` · ${online} online` : ''}`;
+  const mine = members.get(me) || profile;
+  if (mine) $('profileButton').replaceChildren(avatar(mine,true));
+  const stampKey = JSON.stringify(people.map(p => [p.id,p.username,p.online,p.avatarRev,p.role]));
+  if (peopleMark !== stampKey) { $('groupAvatar').replaceChildren(groupAvatar(group)); peopleMark = stampKey; }
+  const pin = group.pins && group.pins[0];
+  $('pinBar').hidden = !pin;
+  if (pin) {
+    $('pinBar').dataset.id = String(pin.id);
+    $('pinText').textContent = `${pin.username}: ${(pin.body || 'Message').slice(0, 90)}`;
   }
   const active = people.filter(p => p.id !== me && p.typing).map(p => p.username);
   $('typing').textContent = active.length === 1 ? `${active[0]} is typing…` : active.length ? `${active.length} people are typing…` : '';
@@ -135,21 +201,52 @@ function reactionDialog(message) {
   }
   box.append(panel); dialog('React to message',box);
 }
+function canDo(key) {
+  if (!group) return false;
+  if (group.role === 'owner') return true;
+  const rule = (group.permissions && group.permissions[key]) || 'admins';
+  return rule === 'all' || group.role === 'admin';
+}
+function quoteFor(message) {
+  if (message.forwarded) bubble.append(el('div','forwarded','Forwarded'));
+  if (message.replyTo) {
+    const source = messages.get(message.replyTo) || replyIndex[message.replyTo];
+    const who = members.get(source?.memberId)?.username || source?.username || 'Member';
+    return { who, text: source ? (source.body === null || source.deletedAt ? 'Message deleted' : source.body) : 'Message' };
+  }
+  return null;
+}
 function messageNode(message, previous) {
   const user = members.get(message.memberId), own = message.memberId === me;
   const li = el('li','message' + (own ? ' own' : '')); li.dataset.message = String(message.id);
-  const group = el('div','bubble-group');
+  const groupBox = el('div','bubble-group');
   const bubble = el('div','bubble');
   if (!own) {
     const name = el('b','message-name',user?.username || 'Member'); name.dir='auto'; bubble.append(name);
   }
-  const text = el('p','message-text',message.body); text.dir='auto';
+  if (message.replyTo) {
+    const quoted = quoteFor(message);
+    const quote = el('div','quoted');
+    quote.append(el('b','',quoted?.who || 'Member'));
+    const line = el('span','',quoted?.text || 'Message'); line.dir='auto'; quote.append(line);
+    bubble.append(quote);
+  }
+  if (message.ballot) bubble.append(ballotNode(message));
+  if (message.deletedAt) {
+    bubble.append(el('p','message-text deleted-text','This message was deleted'));
+  } else if (!message.ballot) {
+    if (message.file) bubble.append(fileNode(message));
+    if (!message.file || (message.body && message.body !== message.file.name)) {
+      const text = el('p','message-text'); text.dir='auto'; appendText(text, message.body || ''); bubble.append(text);
+    }
+  }
   const time = el('time','',stamp.format(new Date(message.sentAt))); time.dateTime = message.sentAt;
   const foot = el('div','foot'); foot.append(time);
+  if (message.editedAt && !message.deletedAt) foot.append(el('span','edited','edited'));
   const readers = own ? readBy(message) : [];
   if (readers.length) foot.append(button(`✓✓ Seen by ${readers.length}`,'seen',() => readDialog(message)));
   else if (own) foot.append(el('span','','✓ Sent'));
-  bubble.append(text,foot); group.append(bubble);
+  bubble.append(foot); groupBox.append(bubble);
   const active = votes.get(message.id) || [];
   if (active.length) {
     const strip = el('div','reactions');
@@ -161,10 +258,14 @@ function messageNode(message, previous) {
       pill.title = at.map(v => members.get(v.memberId)?.username || 'Member').join(', ');
       pill.setAttribute('aria-pressed',String(mine)); strip.append(pill);
     }
-    group.append(strip);
+    groupBox.append(strip);
   }
   if (!own) li.append(avatar(user));
-  li.append(group,button('☺','react-button',() => reactionDialog(message),'React to message'));
+  li.append(groupBox);
+  const tools = el('div','bubble-tools');
+  if (!message.deletedAt) tools.append(button('☺','react-button',() => reactionDialog(message),'React to message'));
+  tools.append(button('⋯','react-button',() => actionsDialog(message),`Actions for message from ${user?.username || 'Member'}`));
+  groupBox.append(tools);
   const date = day.format(new Date(message.sentAt));
   if (!previous || day.format(new Date(previous.sentAt)) !== date) {
     const dateLi = el('li','message-date'); dateLi.append(el('span','date-label',date)); dateLi.dataset.day = String(message.id);
@@ -172,6 +273,221 @@ function messageNode(message, previous) {
   }
   return [li];
 }
+function appendText(node, body) {
+  const names = new Set([...members.values()].map(m => m.username.toLowerCase()));
+  for (const part of String(body).split(/(@[\p{L}\p{N}_.-]{2,24})/gu)) {
+    if (/^@/.test(part) && names.has(part.slice(1).toLowerCase())) node.append(el('b','mention',part));
+    else if (part) node.append(document.createTextNode(part));
+  }
+}
+const emojiSet = ['😀','😂','🙂','😍','👍','👏','🙏','🎉','🔥','❤️','😮','😢','✅','📌','📚','⏰','💡','☕','🎯','📝','👀','🤝','🙌','💬'];
+function buildEmojiPanel() {
+  const panel = $('emojiPanel');
+  for (const emoji of emojiSet) {
+    const b = el('button','emoji',emoji); b.type = 'button'; b.setAttribute('aria-label',`Insert ${emoji}`);
+    b.addEventListener('click',() => { insertAtCaret(composer,emoji); composer.focus(); saveDraft(); });
+    panel.append(b);
+  }
+}
+function insertAtCaret(field, text) {
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? field.value.length;
+  field.value = field.value.slice(0,start) + text + field.value.slice(end);
+  field.selectionStart = field.selectionEnd = start + text.length;
+}
+function draftKey(id) { return `bmc.draft.${id}`; }
+function saveDraft() { try { if (activeId) localStorage.setItem(draftKey(activeId),composer.value); } catch {} }
+function loadDraft() { try { composer.value = (activeId && localStorage.getItem(draftKey(activeId))) || ''; } catch { composer.value = ''; } }
+function clearDraft() { try { if (activeId) localStorage.removeItem(draftKey(activeId)); } catch {} }
+function ballotNode(message) {
+  const ballot = message.ballot;
+  const box = el('div','ballot');
+  if (ballot.kind === 'event' && ballot.startsAt) {
+    const when = new Date(ballot.startsAt);
+    box.append(el('div','ballot-when',`${day.format(when)} · ${stamp.format(when)}${ballot.place ? ` · ${ballot.place}` : ''}`));
+  }
+  box.append(el('strong','ballot-q',ballot.question));
+  for (const option of ballot.options) {
+    const b = el('button',`ballot-option${option.mine ? ' mine' : ''}`);
+    b.type = 'button';
+    b.setAttribute('aria-label',`${option.label}, ${option.votes} ${option.votes === 1 ? 'vote' : 'votes'}`);
+    b.append(el('span','ballot-label',option.label),el('span','ballot-count',String(option.votes)));
+    b.addEventListener('click',async () => {
+      try { await call('vote',{poll:ballot.id,option:option.id}); refreshSoon(); }
+      catch (error) { fail(error); }
+    });
+    box.append(b);
+  }
+  return box;
+}
+function fileUrl(file) { return `${api}?file=${file.id}`; }
+function sizeText(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024*1024) return `${Math.round(bytes/1024)} KB`;
+  return `${(bytes/1024/1024).toFixed(1)} MB`;
+}
+function fileNode(message) {
+  const file = message.file;
+  if (/^image\//.test(file.mime)) {
+    const button = el('button','image-open'); button.type = 'button';
+    button.setAttribute('aria-label',`Open picture ${file.name}`);
+    const img = el('img','msg-image'); img.alt = file.name; img.loading = 'lazy';
+    img.width = file.width || 320; img.height = file.height || 240;
+    img.src = fileUrl(file);
+    button.append(img);
+    button.addEventListener('click',() => {
+      const box = el('div','viewer');
+      const big = el('img','viewer-image'); big.src = fileUrl(file); big.alt = file.name;
+      const link = el('a','subtle','Download'); link.href = fileUrl(file); link.download = file.name;
+      box.append(big,link);
+      dialog(file.name,box);
+    });
+    return button;
+  }
+  if (/^video\//.test(file.mime)) {
+    const video = el('video','msg-video');
+    video.controls = true; video.preload = 'metadata'; video.src = fileUrl(file);
+    video.setAttribute('aria-label', file.name);
+    return video;
+  }
+  if (/^audio\//.test(file.mime)) {
+    const wrap = el('div','voice-note');
+    const audio = el('audio'); audio.controls = true; audio.preload = 'metadata'; audio.src = fileUrl(file);
+    wrap.append(audio);
+    if (file.duration) wrap.append(el('span','secondary',`${Math.round(file.duration/1000)}s`));
+    return wrap;
+  }
+  const card = el('a','file-card'); card.href = fileUrl(file); card.download = file.name;
+  card.append(el('span','file-name',file.name),el('span','file-size',sizeText(file.size)));
+  return card;
+}
+function actionsDialog(message) {
+  const box = el('div','actions');
+  const own = message.memberId === me;
+  if (!message.deletedAt) {
+    box.append(button('Reply','action',() => { startReply(message); modal.close(); }));
+    box.append(button('React','action',() => reactionDialog(message)));
+    box.append(button('Copy text','action',async () => {
+      try { await navigator.clipboard.writeText(message.body || ''); $('status').textContent = 'Copied'; }
+      catch { $('status').textContent = 'Copy is not available here.'; }
+      modal.close();
+    }));
+    if (own) box.append(button('Edit message','action',() => editDialog(message)));
+  }
+  if (!message.deletedAt) {
+    const pinned = (group?.pins || []).some(p => p.id === message.id);
+    if (canDo('pin')) box.append(button(pinned ? 'Unpin message' : 'Pin message','action',async () => {
+      try { await call('pin',{message:message.id,on:!pinned}); modal.close(); refreshSoon(); }
+      catch (error) { fail(error); modal.close(); }
+    }));
+    box.append(button(message.starred ? 'Remove star' : 'Star message','action',async () => {
+      try { await call('star',{message:message.id,on:!message.starred}); modal.close(); refreshSoon(); }
+      catch (error) { fail(error); modal.close(); }
+    }));
+    if (groups.length > 1) box.append(button('Forward','action',() => forwardDialog(message)));
+  }
+  box.append(button('Delete for me','action danger',async () => {
+    try { await call('delete',{message:message.id,scope:'me'}); messages.delete(message.id); modal.close(); render(); }
+    catch (error) { fail(error); modal.close(); }
+  }));
+  if (!message.deletedAt && (own || canDo('delete_others'))) {
+    box.append(button('Delete for everyone','action danger',async () => {
+      try { await call('delete',{message:message.id,scope:'all'}); modal.close(); refreshSoon(); }
+      catch (error) { fail(error); modal.close(); }
+    }));
+  }
+  dialog('Message',box);
+}
+$('moreButton').addEventListener('click',() => {
+  if (!group) return;
+  const box = el('div','actions');
+  box.append(button('Create a poll','action',() => pollDialog()));
+  box.append(button('Create an event','action',() => eventDialog()));
+  dialog('More',box);
+});
+function pollDialog() {
+  const box = el('div');
+  const question = el('input'); question.id = 'pollQuestion'; question.maxLength = 200; question.setAttribute('aria-label','Poll question');
+  const fields = el('div','poll-fields');
+  const options = [];
+  for (let i = 0; i < 3; i++) {
+    const field = el('input'); field.maxLength = 80; field.setAttribute('aria-label',`Choice ${i + 1}`); field.placeholder = `Choice ${i + 1}`;
+    options.push(field); fields.append(field);
+  }
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const create = button('Send poll','primary',async () => {
+    const labels = options.map(o => o.value.trim()).filter(Boolean);
+    if (!question.value.trim() || labels.length < 2) { feedback.textContent = 'Add a question and at least two choices.'; return; }
+    create.disabled = true;
+    try { await call('poll',{group:activeId,question:question.value,options:labels,clientId:crypto.randomUUID()}); modal.close(); pinned = true; refreshSoon(); }
+    catch (error) { feedback.textContent = error.message; }
+    finally { create.disabled = false; }
+  });
+  row.append(create,button('Cancel','subtle',() => modal.close()));
+  box.append(el('label','field-label','Question'),question,el('label','field-label','Choices'),fields,feedback,row);
+  dialog('New poll',box); question.focus();
+}
+function eventDialog() {
+  const box = el('div');
+  const title = el('input'); title.id = 'eventTitle'; title.maxLength = 200; title.setAttribute('aria-label','Event name');
+  const when = el('input'); when.type = 'datetime-local'; when.id = 'eventWhen'; when.setAttribute('aria-label','Event starts');
+  const place = el('input'); place.id = 'eventPlace'; place.maxLength = 120; place.setAttribute('aria-label','Event place');
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const create = button('Send event','primary',async () => {
+    if (!title.value.trim() || !when.value) { feedback.textContent = 'Add a name and a time.'; return; }
+    create.disabled = true;
+    try {
+      await call('event',{group:activeId,question:title.value,startsAt:new Date(when.value).toISOString(),place:place.value,clientId:crypto.randomUUID()});
+      modal.close(); pinned = true; refreshSoon();
+    } catch (error) { feedback.textContent = error.message; }
+    finally { create.disabled = false; }
+  });
+  row.append(create,button('Cancel','subtle',() => modal.close()));
+  box.append(el('label','field-label','Event name'),title,el('label','field-label','Starts'),when,el('label','field-label','Place (optional)'),place,feedback,row);
+  dialog('New event',box); title.focus();
+}
+function forwardDialog(message) {
+  const box = el('div');
+  box.append(el('p','secondary','Send a copy of this message to another group you are in.'));
+  for (const item of groups.filter(g => g.id !== activeId)) {
+    box.append(button(`Forward to ${item.name}`,'action',async () => {
+      try {
+        await call('forward',{message:message.id,group:item.id,clientId:crypto.randomUUID()});
+        modal.close(); $('status').textContent = `Forwarded to ${item.name}`;
+      } catch (error) { $('status').textContent = error.message; }
+    }));
+  }
+  dialog('Forward message',box);
+}
+function editDialog(message) {
+  const box = el('div');
+  const field = el('textarea'); field.id = 'editText'; field.value = message.body; field.maxLength = 2000; field.rows = 4; field.dir = 'auto';
+  field.setAttribute('aria-label','Edit message');
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const save = button('Save changes','primary',async () => {
+    const text = field.value.trim();
+    if (!text) { feedback.textContent = 'Write a message first.'; return; }
+    save.disabled = true;
+    try { await call('edit',{message:message.id,text}); modal.close(); refreshSoon(); }
+    catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = false; }
+  });
+  row.append(save,button('Cancel','subtle',() => modal.close()));
+  box.append(field,feedback,row); dialog('Edit message',box);
+  field.focus();
+}
+function startReply(message) {
+  replyTarget = { id: message.id };
+  $('replyWho').textContent = members.get(message.memberId)?.username || 'Member';
+  $('replyText').textContent = message.deletedAt ? 'Message deleted' : (message.body || '').slice(0,120);
+  $('replyBar').hidden = false; composer.focus();
+}
+function clearReply() { replyTarget = null; $('replyBar').hidden = true; }
+$('replyCancel').addEventListener('click',clearReply);
+
 function ordered() { return [...messages.values()].sort((a,b) => a.id-b.id); }
 function nearEnd() { return historyPane.scrollHeight - historyPane.clientHeight - historyPane.scrollTop < 48; }
 function visibleNodes() {
@@ -179,7 +495,12 @@ function visibleNodes() {
   return [...messageList.querySelectorAll('[data-message]')].filter(n => { const r=n.getBoundingClientRect(); return r.top < rect.bottom && r.bottom > rect.top; });
 }
 function render({scroll = false, center = 0} = {}) {
-  membersView();
+  membersView(); groupsView();
+  const hasGroup = Boolean(group);
+  $('chatPane').classList.toggle('empty-chat',!hasGroup);
+  $('noGroup').hidden = hasGroup;
+  for (const id of ['history','composer','navigation']) $(id).hidden = !hasGroup;
+  if (!hasGroup) return;
   const sorted = ordered();
   $('empty').hidden = sorted.length > 0; $('older').hidden = !older;
   const top = visibleNodes()[0];
@@ -190,7 +511,7 @@ function render({scroll = false, center = 0} = {}) {
   for (let i=0;i<sorted.length;i++) {
     const m = sorted[i], prev = sorted[i-1], p = members.get(m.memberId);
     const divider = !prev || day.format(new Date(prev.sentAt)) !== day.format(new Date(m.sentAt));
-    const mark = JSON.stringify([divider,p?.avatarRev,votes.get(m.id),m.memberId === me ? readBy(m).map(u => u.id) : null]);
+    const mark = JSON.stringify([divider,p?.avatarRev,votes.get(m.id),m.memberId === me ? readBy(m).map(u => u.id) : null,m.body,m.editedAt,m.deletedAt,m.replyTo,m.ballot]);
     marks.set(m.id,mark);
     if (messageMarks.get(m.id) === mark && old.has(String(m.id))) {
       if (divider && old.has('day'+m.id)) next.push(old.get('day'+m.id));
@@ -218,50 +539,77 @@ function render({scroll = false, center = 0} = {}) {
   requestAnimationFrame(markVisibleRead);
 }
 function absorb(data, replace = false, voteIds = []) {
-  const settle = replace || !messages.size;
+  if (data.profile) profile = data.profile;
+  me = data.me;
+  if (Array.isArray(data.groups)) groups = data.groups;
+  if (data.group) { group = data.group; activeId = data.group.id; }
+  members = new Map((data.members || []).map(m => [m.id,m]));
+  if (data.replyTo) replyIndex = replace ? data.replyTo : {...replyIndex,...data.replyTo};
   if (replace) { messages.clear(); votes.clear(); }
-  members = new Map(data.members.map(m => [m.id,m]));
-  if (settle) older = data.older;
-  for (const m of data.messages) messages.set(m.id,m);
-  for (const id of new Set([...voteIds,...data.messages.map(m=>m.id)])) votes.set(id,[]);
-  for (const v of data.votes) {
+  if (replace) older = data.older;
+  for (const m of data.messages || []) messages.set(m.id,m);
+  for (const id of new Set([...voteIds,...(data.messages || []).map(m=>m.id)])) votes.set(id,[]);
+  for (const v of data.votes || []) {
     if (!votes.has(v.messageId)) votes.set(v.messageId,[]);
     votes.get(v.messageId).push(v);
   }
-}
-async function enter(data, {skipAnchor = false} = {}) {
-  me = data.me; const current = ++generation;
-  const lastRead = data.members.find(m => m.id === me)?.lastRead || 0;
-  reading = lastRead;
-  if (!skipAnchor && lastRead > 0 && data.messages.length && data.messages.at(-1).id > lastRead) {
-    const firstUnread = data.messages.find(m => m.id > lastRead);
-    if (firstUnread && data.messages[0].id <= lastRead) requestedAnchor = firstUnread.id;
-    else {
-      try {
-        const page = await call(null,null,new URLSearchParams({after:String(lastRead)}));
-        if (generation !== current) return;
-        if (page.messages.length) { data = page; rangePaused = page.moreNew; requestedAnchor = page.messages[0].id; }
-      } catch (error) { if (error.status === 401) return fail(error); }
+  if (data.ballots) {
+    for (const [key, ballot] of Object.entries(data.ballots)) {
+      const existing = messages.get(Number(key));
+      if (existing) existing.ballot = ballot;
     }
   }
-  if (generation !== current) return;
-  invite = '';
-  absorb(data,true); $('welcome').hidden = true; $('room').hidden = false; $('status').textContent = '';
-  render({scroll:!requestedAnchor,center:requestedAnchor}); requestedAnchor = 0;
-  sendPresence(); schedule(1600);
+  if (replace) {
+    const lastRead = data.group?.lastRead || 0;
+    reading = lastRead; readWanted = lastRead;
+    const latest = ordered().at(-1)?.id || 0;
+    if (latest > lastRead && document.hasFocus() && !document.hidden) readWanted = latest;
+  }
 }
+let generation = 0;
+function bump() { return ++generation; }
+async function openGroup(id) {
+  if (!id) return;
+  activeId = id; group = groups.find(g => g.id === id) || group;
+  messages = new Map(); votes = new Map(); replyIndex = {}; messageMarks = new Map(); older = false; rangePaused = false; pinned = true; clearReply();
+  document.body.classList.add('rooming');
+  try { localStorage.setItem('bmc.group',String(id)); } catch {}
+  const current = bump();
+  try {
+    const page = await call(null,null,new URLSearchParams({group:String(id)}));
+    if (generation !== current) return;
+    absorb(page,true);
+    const list = ordered();
+    const lastRead = page.group?.lastRead || 0;
+    let unreadStart = 0;
+    if (lastRead && list.length && list.at(-1).id > lastRead) {
+      if (list[0].id <= lastRead) unreadStart = list.find(m => m.id > lastRead).id;
+      else {
+        const ahead = await call(null,null,new URLSearchParams({group:String(id),after:String(lastRead)}));
+        if (generation !== current) return;
+        if (ahead.messages.length) { absorb(ahead,true); rangePaused = ahead.moreNew; unreadStart = ordered()[0].id; }
+      }
+    }
+    render({scroll:!unreadStart,center:unreadStart}); $('status').textContent = '';
+    loadDraft(); $('emojiPanel').hidden = true;
+    sendPresence(); schedule(1200);
+  } catch (error) { fail(error); }
+}
+function notificationsOn() { return 'Notification' in window && Notification.permission === 'granted'; }
 function schedule(delay = 1800) {
   clearTimeout(timer);
-  if (me && !document.hidden) timer = setTimeout(sync,delay);
+  if (me && (!document.hidden || notificationsOn())) timer = setTimeout(sync,delay);
 }
 function refreshSoon() { if (busy) rerun = true; else schedule(0); }
 async function sync() {
-  if (busy || !me || document.hidden) return;
+  if (busy || !me || (document.hidden && !notificationsOn())) return;
   busy = true;
   const current = generation;
+  const beforeMax = ordered().at(-1)?.id || 0;
   try {
     const ids = visibleNodes().slice(-75).map(n => Number(n.dataset.message));
     const params = new URLSearchParams({visible:ids.join(',')});
+    if (activeId) params.set('group',String(activeId));
     const last = ordered().at(-1)?.id;
     if (!rangePaused && last) params.set('after',String(last));
     else if (rangePaused && ids[0]) params.set('before',String(ids[0]));
@@ -271,45 +619,59 @@ async function sync() {
     const follow = pinned && !rangePaused;
     absorb(data,false,ids);
     render({scroll:follow}); $('status').textContent = '';
+    const fresh = ordered().filter(m => m.id > beforeMax && m.memberId !== me && !m.deletedAt);
+    if (document.hidden && fresh.length && group && !group.muted && notificationsOn()) {
+      const last = fresh.at(-1);
+      try {
+        new Notification(`${members.get(last.memberId)?.username || 'Member'} · ${group.name}`,
+          { body: (last.body || 'New message').slice(0,120), tag: `bmc-${group.id}` });
+      } catch {}
+    }
     if (data.moreNew && !rangePaused) rerun = true;
     if (Date.now()-heartbeat > 10000) sendPresence();
   } catch(error) { if (generation === current) fail(error); }
   finally { if (generation === current) { busy = false; const again = rerun; rerun = false; schedule(again ? 30 : 1800); } }
 }
 function markVisibleRead() {
-  if (!me || document.hidden || !document.hasFocus()) return;
+  if (!me || !group || document.hidden || !document.hasFocus()) return;
   const max = Math.max(0,...visibleNodes().map(n => Number(n.dataset.message)));
   if (max > readWanted) readWanted = max;
   if (readWanted > reading && !savingRead) sendPresence();
 }
 async function sendPresence(typing) {
-  if (!me || document.hidden) return;
+  if (!me || !activeId || document.hidden) return;
   const current = generation, read = readWanted;
   const carryingRead = read > reading && !savingRead;
   if (carryingRead) savingRead = true;
   heartbeat = Date.now();
   try {
-    await call('presence',{typing,read:carryingRead ? read : undefined});
+    await call('presence',{group:activeId,typing,read:carryingRead ? read : undefined});
     if (generation === current && carryingRead) reading = Math.max(reading,read);
   } catch(error) { if (generation === current) fail(error); }
   finally { if (generation === current && carryingRead) savingRead = false; }
 }
 $('composer').addEventListener('submit',async e => {
   e.preventDefault(); const text = composer.value.trim();
-  if (!text || $('send').disabled) return;
+  if (!text || !group || $('send').disabled) return;
   const current = generation;
-  if (!pending || pending.text !== text) pending = {text,clientId:crypto.randomUUID()};
+  if (!pending || pending.text !== text || pending.group !== activeId || pending.replyTo !== (replyTarget?.id || 0)) {
+    pending = {text,group:activeId,clientId:crypto.randomUUID(),...(replyTarget ? {replyTo:replyTarget.id} : {})};
+  }
   $('send').disabled = true;
   try {
     await call('send',pending);
     if (generation !== current) return;
     if (composer.value.trim() === text) composer.value = '';
-    pending = null; pinned = true;
+    clearDraft();
+    pending = null; pinned = true; clearReply();
     if (rangePaused) await latest(); else refreshSoon();
   } catch(error) { if (generation === current) fail(error); }
   finally { $('send').disabled = false; }
 });
+$('emojiButton').addEventListener('click',() => { $('emojiPanel').hidden = !$('emojiPanel').hidden; });
+buildEmojiPanel();
 composer.addEventListener('input',() => {
+  saveDraft();
   const now = Date.now();
   if (composer.value && now - typingSent > 2800) { typingSent = now; sendPresence(true); }
   if (!composer.value && typingSent) { typingSent = 0; sendPresence(false); }
@@ -322,7 +684,7 @@ $('older').addEventListener('click',async () => {
   if (!first) return;
   const current = generation; $('older').disabled = true;
   try {
-    const page = await call(null,null,new URLSearchParams({before:String(first)}));
+    const page = await call(null,null,new URLSearchParams({group:String(activeId),before:String(first)}));
     if (generation !== current) return;
     older = page.older; absorb(page); render();
   } catch(error) { if (generation === current) fail(error); }
@@ -331,7 +693,7 @@ $('older').addEventListener('click',async () => {
 async function latest() {
   const current = generation;
   try {
-    const page = await call();
+    const page = await call(null,null,new URLSearchParams({group:String(activeId)}));
     if (generation !== current) return;
     rangePaused = false; pinned = true; absorb(page,true); render({scroll:true});
   } catch(error) { if (generation === current) fail(error); }
@@ -341,10 +703,10 @@ $('next').addEventListener('click',async () => {
   if (!high) return;
   const current = generation; $('next').disabled = true;
   try {
-    const page = await call(null,null,new URLSearchParams({after:String(high)}));
+    const page = await call(null,null,new URLSearchParams({group:String(activeId),after:String(high)}));
     if (generation !== current) return;
     rangePaused = page.moreNew; pinned = false; absorb(page);
-    render({center:page.messages[0]?.id});
+    render({center:ordered()[0]?.id});
   } catch(error) { if (generation === current) fail(error); }
   finally { $('next').disabled = false; }
 });
@@ -356,22 +718,277 @@ historyPane.addEventListener('scroll',() => { pinned = nearEnd(); $('navigation'
 window.addEventListener('focus',() => { if (me) { markVisibleRead(); refreshSoon(); } });
 window.addEventListener('online',refreshSoon);
 document.addEventListener('visibilitychange',() => { if (document.hidden) clearTimeout(timer); else if (me) { markVisibleRead(); refreshSoon(); } });
-$('peopleButton').addEventListener('click',() => {
-  const list = el('ul','member-list'); list.append(...[...members.values()].map(memberRow)); dialog('Room members',list);
-});
-async function avatarData(file) {
-  if (!file || file.size > 8*1024*1024 || !/^image\/(?:jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type)) throw new Error('Choose a photo under 8 MB.');
-  const image = await createImageBitmap(file).catch(() => { throw new Error('This photo could not be opened. Try JPEG or PNG.'); });
-  try {
-    const canvas = el('canvas'); canvas.width = 128; canvas.height = 128;
-    const ctx = canvas.getContext('2d'); ctx.fillStyle='#e7f0eb'; ctx.fillRect(0,0,128,128);
-    const size = Math.min(image.width,image.height);
-    ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,128,128);
-    return canvas.toDataURL('image/jpeg',.82).split(',')[1];
-  } finally { image.close(); }
+$('backButton').addEventListener('click',() => document.body.classList.remove('rooming'));
+
+function memberRow(user) {
+  const row = el('li',`member-row${user.id === me ? ' current' : ''}`);
+  const detail = el('div');
+  const name = el('span','name',user.username); name.dir='auto';
+  const role = user.role === 'owner' ? ' · Owner' : user.role === 'admin' ? ' · Admin' : '';
+  detail.append(name,el('span','meta',`${user.id === me ? 'You' : user.online ? 'Online' : 'Offline'}${role}`));
+  row.append(avatar(user,true),detail); return row;
 }
-function profile() {
-  const user = members.get(me);
+$('groupInfoButton').addEventListener('click',() => groupInfo());
+async function groupInfo() {
+  if (!group) return;
+  groupInvite = '';
+  if (canDo('invite')) {
+    try { groupInvite = (await call('invite',{group:activeId})).invite || ''; } catch { groupInvite = ''; }
+  }
+  const box = el('div');
+  const head = el('div','group-head');
+  const picture = el('label','group-picture');
+  picture.append(groupAvatar(group));
+  if (canDo('edit_info')) {
+    const input = el('input'); input.type='file'; input.id='groupAvatarInput'; input.accept='image/jpeg,image/png,image/webp';
+    input.addEventListener('change',async () => {
+      try { await call('gavatar',{group:activeId,image:await avatarData(input.files[0])}); modal.close(); await openGroup(activeId); groupInfo(); }
+      catch (error) { $('status').textContent = error.message; }
+      finally { input.value = ''; }
+    });
+    picture.append(input,el('span','picture-hint','Change picture'));
+  }
+  const words = el('div');
+  const title = el('strong','',group.name); title.dir='auto';
+  words.append(title,el('p','secondary',group.description || 'No description yet.'));
+  head.append(picture,words);
+  box.append(head);
+  if (canDo('edit_info')) {
+    box.append(button('Edit group details','subtle',() => {
+      const form = el('div');
+      const nameField = el('input'); nameField.id='groupNameInput'; nameField.value=group.name; nameField.maxLength=60; nameField.setAttribute('aria-label','Group name');
+      const descField = el('textarea'); descField.id='groupDescInput'; descField.value=group.description||''; descField.maxLength=300; descField.rows=3; descField.setAttribute('aria-label','Group description');
+      const feedback = el('p','error'); feedback.setAttribute('role','status');
+      const row = el('div','dialog-actions');
+      const save = button('Save details','primary',async () => {
+        save.disabled = true;
+        try { await call('update',{group:activeId,name:nameField.value,description:descField.value}); modal.close(); await openGroup(activeId); groupInfo(); }
+        catch (error) { feedback.textContent = error.message; }
+        finally { save.disabled = false; }
+      });
+      row.append(save,button('Cancel','subtle',() => modal.close()));
+      form.append(el('label','field-label','Group name'),nameField,el('label','field-label','Description'),descField,feedback,row);
+      dialog('Edit group',form);
+    }));
+  }
+  const inviteSection = el('section','info-section');
+  inviteSection.append(el('h3','','Invitation'));
+  const inviteLine = el('div','invite-line');
+  const inviteText = el('input'); inviteText.readOnly = true; inviteText.id='inviteLink'; inviteText.setAttribute('aria-label','Invitation link');
+  inviteText.value = groupInvite ? `${location.origin}/team-chat/#invite=${groupInvite}` : '';
+  inviteText.placeholder = 'Create a link to invite someone';
+  const copy = button('Copy link','subtle',async () => {
+    if (!groupInvite) return;
+    try { await navigator.clipboard.writeText(inviteText.value); $('status').textContent = 'Invitation link copied'; }
+    catch { inviteText.select(); $('status').textContent = 'Press Ctrl+C to copy the link.'; }
+  });
+  const create = button(groupInvite ? 'New link' : 'Create link','subtle',async () => {
+    try {
+      const result = await call('invite',{group:activeId,rotate:true});
+      groupInvite = result.invite;
+      inviteText.value = `${location.origin}/team-chat/#invite=${groupInvite}`;
+      $('status').textContent = 'New link created. Older links no longer work.';
+      copy.focus();
+    } catch (error) { $('status').textContent = error.message; }
+  });
+  inviteLine.append(inviteText,copy,create);
+  inviteSection.append(inviteLine,el('p','hint',groupInvite ? 'Anyone with this link can join this group.' : 'No link yet. Create one to invite someone new.'));
+  if (groupInvite && typeof qrcode === 'function') {
+    try {
+      const qr = qrcode(0,'M'); qr.addData(inviteText.value); qr.make();
+      const count = qr.getModuleCount(), size = 168, cell = size / count;
+      const canvas = el('canvas','qr'); canvas.width = size; canvas.height = size;
+      canvas.setAttribute('aria-label','Invitation QR code'); canvas.setAttribute('role','img');
+      const paint = canvas.getContext('2d');
+      paint.fillStyle = '#ffffff'; paint.fillRect(0,0,size,size);
+      paint.fillStyle = '#143644';
+      for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r,c)) paint.fillRect(Math.floor(c*cell),Math.floor(r*cell),Math.ceil(cell),Math.ceil(cell));
+      inviteSection.append(canvas,el('p','hint','Scan this with a phone camera to join.'));
+    } catch {}
+  }
+  box.append(inviteSection);
+
+  const notifySection = el('section','info-section');
+  notifySection.append(el('h3','','Notifications'));
+  const notifyRow = el('div','segmented');
+  for (const [value,label] of [['all','All messages'],['mentions','Mentions'],['mute','Muted']]) {
+    const b = button(label,'',async () => {
+      try { await call('notify',{group:activeId,notify:value}); group.notify = value; group.muted = value === 'mute'; groups = groups.map(g => g.id === activeId ? {...g,muted:group.muted,notify:value} : g); modal.close(); render(); groupInfo(); }
+      catch (error) { $('status').textContent = error.message; }
+    });
+    b.setAttribute('aria-pressed',String((group.notify || 'all') === value));
+    notifyRow.append(b);
+  }
+  notifySection.append(notifyRow);
+  box.append(notifySection);
+
+  if (canDo('manage_admins')) {
+    const permSection = el('section','info-section');
+    permSection.append(el('h3','','Who can'));
+    const rows = [['send','send messages'],['add','add people'],['edit_info','edit group info'],['remove','remove people'],['invite','manage the invite link']];
+    for (const [key,label] of rows) {
+      const line = el('label','perm-row');
+      line.append(el('span','',label));
+      const select = el('select'); select.setAttribute('aria-label',`Who can ${label}`);
+      for (const [value,text] of [['all','Everyone'],['admins','Admins']]) {
+        const opt = el('option','',text); opt.value = value;
+        opt.selected = ((group.permissions && group.permissions[key]) || 'admins') === value;
+        select.append(opt);
+      }
+      select.addEventListener('change',async () => {
+        try {
+          await call('permissions',{group:activeId,permissions:{[key]:select.value}});
+          group.permissions = {...(group.permissions || {}),[key]:select.value};
+          $('status').textContent = 'Saved';
+        } catch (error) { $('status').textContent = error.message; }
+      });
+      line.append(select);
+      permSection.append(line);
+    }
+    box.append(permSection);
+  }
+  const memberSection = el('section','info-section');
+  memberSection.append(el('h3','',`Members (${members.size})`));
+  const list = el('ul','member-list');
+  for (const user of [...members.values()]) {
+    const row = memberRow(user);
+    const tools = el('div','member-tools');
+    if (user.id !== me && canDo('manage_admins') && group.role === 'owner') {
+      tools.append(button(user.role === 'admin' ? 'Make member' : 'Make admin','subtle',async () => {
+        try { await call('role',{group:activeId,member:user.id,role:user.role === 'admin' ? 'member' : 'admin'}); modal.close(); await openGroup(activeId); groupInfo(); }
+        catch (error) { $('status').textContent = error.message; }
+      },user.role === 'admin' ? `Make ${user.username} a member` : `Make ${user.username} an admin`));
+    }
+    if (user.id !== me && canDo('remove') && user.role !== 'owner' && !(group.role !== 'owner' && user.role === 'admin')) {
+      tools.append(button('Remove','subtle danger',async () => {
+        try { await call('remove',{group:activeId,member:user.id}); modal.close(); await openGroup(activeId); groupInfo(); }
+        catch (error) { $('status').textContent = error.message; }
+      },`Remove ${user.username}`));
+    }
+    if (user.id !== me && group.role === 'owner') {
+      tools.append(button('Make owner','subtle',async () => {
+        try { await call('owner',{group:activeId,member:user.id}); modal.close(); await openGroup(activeId); groupInfo(); }
+        catch (error) { $('status').textContent = error.message; }
+      },`Make ${user.username} the owner`));
+    }
+    if (tools.childElementCount) row.append(tools);
+    list.append(row);
+  }
+  memberSection.append(list);
+  box.append(memberSection);
+
+  if (canDo('manage_admins')) {
+    const settings = el('section','info-section');
+    settings.append(el('h3','','Group settings'));
+    const disappearRow = el('label','perm-row');
+    disappearRow.append(el('span','','Disappearing messages'));
+    const disappear = el('select'); disappear.setAttribute('aria-label','Disappearing messages');
+    for (const [value,text] of [[0,'Off'],[86400,'24 hours'],[604800,'7 days'],[2592000,'30 days']]) {
+      const opt = el('option','',text); opt.value = String(value); opt.selected = (group.disappear || 0) === value; disappear.append(opt);
+    }
+    disappear.addEventListener('change',async () => {
+      try {
+        await call('disappear',{group:activeId,seconds:Number(disappear.value)});
+        group.disappear = Number(disappear.value); $('status').textContent = 'Saved';
+      } catch (error) { $('status').textContent = error.message; }
+    });
+    disappearRow.append(disappear);
+    const joinRow = el('label','perm-row');
+    joinRow.append(el('span','','Who can join'));
+    const joinRule = el('select'); joinRule.setAttribute('aria-label','Who can join');
+    for (const [value,text] of [['open','Anyone with the link'],['approval','Ask an admin']]) {
+      const opt = el('option','',text); opt.value = value; opt.selected = (group.joinRule || 'open') === value; joinRule.append(opt);
+    }
+    joinRule.addEventListener('change',async () => {
+      try {
+        await call('joinrule',{group:activeId,rule:joinRule.value});
+        group.joinRule = joinRule.value; $('status').textContent = 'Saved';
+      } catch (error) { $('status').textContent = error.message; }
+    });
+    joinRow.append(joinRule);
+    settings.append(disappearRow,joinRow);
+    box.append(settings);
+    if ((group.requests || []).length) {
+      const requestSection = el('section','info-section');
+      requestSection.append(el('h3','',`Waiting to join (${group.requests.length})`));
+      const list = el('ul','member-list');
+      for (const request of group.requests) {
+        const row = el('li','member-row');
+        const words = el('div'); words.append(el('span','name',request.username),el('span','meta','Asked to join'));
+        const tools = el('div','member-tools');
+        tools.append(button('Approve','subtle',async () => {
+          try { await call('approve',{group:activeId,member:request.id,on:true}); modal.close(); await openGroup(activeId); groupInfo(); }
+          catch (error) { $('status').textContent = error.message; }
+        },`Approve ${request.username}`));
+        tools.append(button('Decline','subtle danger',async () => {
+          try { await call('approve',{group:activeId,member:request.id,on:false}); modal.close(); await openGroup(activeId); groupInfo(); }
+          catch (error) { $('status').textContent = error.message; }
+        },`Decline ${request.username}`));
+        row.append(words,tools); list.append(row);
+      }
+      requestSection.append(list);
+      box.append(requestSection);
+    }
+  }
+  if (group.role === 'owner' || group.role === 'admin') {
+    const section = el('section','info-section');
+    section.append(el('h3','','Recent activity'));
+    const list = el('ul','log-list');
+    try {
+      const { entries } = await call(null,null,new URLSearchParams({log:String(activeId)}));
+      const words = { 'group.create':'created the group','group.update':'edited the group details','group.avatar':'changed the group picture',
+        'group.permissions':'changed who can do what','invite.create':'created an invite link','invite.rotate':'replaced the invite link',
+        'member.add':'added a member','member.remove':'removed a member','member.promote':'made someone an admin','member.demote':'made someone a member',
+        'owner.transfer':'handed over the group','member.leave':'left the group','member.join':'joined the group',
+        'message.pin':'pinned a message','message.unpin':'unpinned a message','message.forward':'forwarded a message','group.destroy':'deleted the group' };
+      if (!entries.length) list.append(el('li','secondary','Nothing yet.'));
+      for (const entry of entries) {
+        const row = el('li','log-row');
+        row.append(el('span','log-text',`${entry.actor} ${words[entry.action] || entry.action}`),
+          el('span','log-time',shortTime(entry.at)));
+        list.append(row);
+      }
+    } catch { list.append(el('li','secondary','The activity log is not available.')); }
+    section.append(list);
+    box.append(section);
+  }
+  const danger = el('div','dialog-actions');
+  danger.append(button('Leave group','subtle danger',async () => {
+    try { await call('leave',{group:activeId}); modal.close(); await reload(); }
+    catch (error) { $('status').textContent = error.message; }
+  }));
+  if (group.role === 'owner') danger.append(button('Delete group','subtle danger',async () => {
+    try { await call('destroy',{group:activeId}); modal.close(); await reload(); }
+    catch (error) { $('status').textContent = error.message; }
+  }));
+  box.append(danger);
+  dialog('Group info',box);
+}
+$('newGroup').addEventListener('click',() => {
+  const box = el('div');
+  const nameField = el('input'); nameField.id='newGroupName'; nameField.maxLength=60; nameField.placeholder='e.g. Grade 6 team'; nameField.setAttribute('aria-label','New group name');
+  const descField = el('textarea'); descField.id='newGroupDesc'; descField.maxLength=300; descField.rows=2; descField.placeholder='What is this group for?'; descField.setAttribute('aria-label','New group description');
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const create = button('Create group','primary',async () => {
+    const name = nameField.value.trim();
+    if (!name) { feedback.textContent = 'Give the group a name.'; return; }
+    create.disabled = true;
+    try {
+      const result = await call('create',{name,description:descField.value});
+      groupInvite = result.invite;
+      modal.close(); await reload(result.group);
+      groupInfo();
+    } catch (error) { feedback.textContent = error.message; }
+    finally { create.disabled = false; }
+  });
+  row.append(create,button('Cancel','subtle',() => modal.close()));
+  box.append(el('label','field-label','Group name'),nameField,el('label','field-label','Description'),descField,feedback,row);
+  dialog('New group',box); nameField.focus();
+});
+$('profileButton').addEventListener('click',profileDialog);
+function profileDialog() {
+  const user = members.get(me) || profile;
   if (!user) return;
   const content = el('div'); const info = el('div','avatar-edit');
   const words = el('div'); words.append(el('strong','',user.username),el('p','secondary','Your room profile')); info.append(avatar(user),words);
@@ -387,16 +1004,187 @@ function profile() {
   };
   input.addEventListener('change',() => change(input.files[0],false));
   if (user.hasAvatar) actions.append(button('Remove picture','subtle',() => change(null,true)));
+  if ('Notification' in window && Notification.permission !== 'granted') {
+    actions.append(button('Turn on notifications','subtle',async () => {
+      try {
+        await Notification.requestPermission();
+        feedback.textContent = notificationsOn() ? 'Notifications are on.' : 'Your browser blocked notifications.';
+      } catch { feedback.textContent = 'Notifications are not available here.'; }
+    }));
+  }
   actions.append(button('Sign out','subtle',async () => {
     try { await call('logout'); gate('Signed out. Open the current invitation link to return.'); }
-    catch(error) { feedback.textContent=error.message; }
+    catch(error) { feedback.textContent = error.message; }
   }));
   content.append(info,label,input,feedback,actions); dialog('My profile',content);
 }
-$('profileButton').addEventListener('click',profile);
+async function avatarData(file) {
+  if (!file || file.size > 8*1024*1024 || !/^image\/(?:jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type)) throw new Error('Choose a photo under 8 MB.');
+  const image = await createImageBitmap(file).catch(() => { throw new Error('This photo could not be opened. Try JPEG or PNG.'); });
+  try {
+    const canvas = el('canvas'); canvas.width = 128; canvas.height = 128;
+    const ctx = canvas.getContext('2d'); ctx.fillStyle='#e7f0eb'; ctx.fillRect(0,0,128,128);
+    const size = Math.min(image.width,image.height);
+    ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,128,128);
+    return canvas.toDataURL('image/jpeg',.82).split(',')[1];
+  } finally { image.close(); }
+}
+$('groupFilter').addEventListener('input',e => { searchTerm = e.target.value.trim(); groupMark = ''; groupsView(); });
+$('starredButton').addEventListener('click',async () => {
+  if (!group) return;
+  try {
+    const data = await call(null,null,new URLSearchParams({group:String(activeId),starred:'1'}));
+    const box = el('ul','search-list');
+    if (!data.messages.length) box.append(el('li','secondary','No starred messages in this group yet.'));
+    for (const m of data.messages) {
+      const row = el('li');
+      const b = el('button','search-hit'); b.type = 'button';
+      const who = members.get(m.memberId)?.username || 'Member';
+      b.append(el('strong','',who),el('span','search-body',m.body || ''),el('span','search-time',shortTime(m.sentAt)));
+      b.setAttribute('aria-label',`Go to starred message from ${who}`);
+      b.addEventListener('click',() => jumpTo(m.id));
+      row.append(b); box.append(row);
+    }
+    $('searchResults').replaceChildren(box); $('searchResults').hidden = false;
+  } catch (error) { fail(error); }
+});
+$('searchButton').addEventListener('click',() => {
+  const bar = $('searchBar'); bar.hidden = !bar.hidden;
+  if (!bar.hidden) $('searchInput').focus(); else closeSearch();
+});
+$('searchClose').addEventListener('click',closeSearch);
+function closeSearch() {
+  $('searchBar').hidden = true; $('searchResults').hidden = true; $('searchResults').replaceChildren();
+  $('searchInput').value = ''; searchTerm = '';
+}
+$('searchInput').addEventListener('input',e => {
+  const value = e.target.value.trim();
+  clearTimeout(searchTimer);
+  if (value.length < 2) { $('searchResults').hidden = true; return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      const data = await call(null,null,new URLSearchParams({group:String(activeId),q:value}));
+      const box = el('ul','search-list');
+      if (!data.messages.length) box.append(el('li','secondary','No messages found.'));
+      for (const m of data.messages.slice().reverse()) {
+        const row = el('li');
+        const b = el('button','search-hit');
+        b.type = 'button';
+        const who = members.get(m.memberId)?.username || 'Member';
+        b.append(el('strong','',who),el('span','search-body',m.body || ''),el('span','search-time',shortTime(m.sentAt)));
+        b.setAttribute('aria-label',`Go to message from ${who}`);
+        b.addEventListener('click',() => jumpTo(m.id));
+        row.append(b); box.append(row);
+      }
+      $('searchResults').replaceChildren(box); $('searchResults').hidden = false;
+    } catch (error) { fail(error); }
+  },250);
+});
+async function jumpTo(id) {
+  try {
+    const page = await call(null,null,new URLSearchParams({group:String(activeId),anchor:String(id)}));
+    bump(); absorb(page,true); render({center:id}); closeSearch();
+  } catch (error) { fail(error); }
+}
+async function reload(select = 0) {
+  const data = await call();
+  bump(); absorb(data,true);
+  const next = select || activeId || groups[0]?.id || 0;
+  if (!next) { group = null; activeId = 0; render(); return; }
+  await openGroup(groups.some(g => g.id === next) ? next : groups[0].id);
+}
+async function joinInvite() {
+  if (!invite) return;
+  try {
+    const result = await call('join',{invite});
+    invite = '';
+    if (result.pending) { $('status').textContent = 'Request sent. An admin of that group will approve you.'; return; }
+    await reload(result.group);
+    document.body.classList.add('rooming');
+  } catch (error) {
+    invite = '';
+    if (error.status === 401) gate('Use the new invitation to return to your profile.',error.message);
+    else $('status').textContent = error.message;
+  }
+}
+async function base64FromBlob(blob) {
+  const buffer = await blob.arrayBuffer();
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+}
+async function compressPicture(file) {
+  const image = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be opened. Try JPEG or PNG.'); });
+  try {
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const canvas = el('canvas');
+    canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    let quality = 0.85, dataUrl = canvas.toDataURL('image/jpeg', quality);
+    while (dataUrl.length > 3.6 * 1024 * 1024 && quality > 0.45) { quality -= 0.15; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+    return { mime: 'image/jpeg', data: dataUrl.split(',')[1], name: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg' };
+  } finally { image.close(); }
+}
+async function uploadFile(file) {
+  if (!file || !group) return;
+  $('status').textContent = 'Uploading…';
+  try {
+    let payload;
+    if (/^image\//.test(file.type)) payload = await compressPicture(file);
+    else {
+      if (file.size > 3 * 1024 * 1024) throw new Error(`Files up to 3 MB. This one is ${sizeText(file.size)}.`);
+      payload = { mime: file.type || 'application/octet-stream', data: await base64FromBlob(file), name: file.name };
+    }
+    await call('attach',{group:activeId,...payload,clientId:crypto.randomUUID(),...(replyTarget ? {replyTo:replyTarget.id} : {})});
+    clearReply(); $('status').textContent = ''; pinned = true;
+    if (rangePaused) await latest(); else refreshSoon();
+  } catch (error) { $('status').textContent = error.message; }
+}
+$('attachButton').addEventListener('click',() => $('fileInput').click());
+$('fileInput').addEventListener('change',async e => { const file = e.target.files[0]; e.target.value = ''; await uploadFile(file); });
+let recorder = null, recorded = [], recordStart = 0;
+$('voiceButton').addEventListener('click',async () => {
+  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+  if (!group) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    recorder = new MediaRecorder(stream);
+    recorded = []; recordStart = Date.now();
+    recorder.addEventListener('dataavailable',e => { if (e.data.size) recorded.push(e.data); });
+    recorder.addEventListener('stop',async () => {
+      stream.getTracks().forEach(t => t.stop());
+      $('voiceButton').classList.remove('recording');
+      const blob = new Blob(recorded,{type:recorder.mimeType || 'audio/webm'});
+      recorder = null;
+      if (blob.size < 800) { $('status').textContent = 'That recording was too short.'; return; }
+      if (blob.size > 3 * 1024 * 1024) { $('status').textContent = 'That recording is too long. Keep it under 3 MB.'; return; }
+      $('status').textContent = 'Sending voice note…';
+      try {
+        await call('attach',{group:activeId,name:'Voice note.webm',mime:'audio/webm',data:await base64FromBlob(blob),
+          duration:Date.now()-recordStart,clientId:crypto.randomUUID()});
+        $('status').textContent = ''; pinned = true;
+        if (rangePaused) await latest(); else refreshSoon();
+      } catch (error) { $('status').textContent = error.message; }
+    });
+    recorder.start();
+    $('voiceButton').classList.add('recording');
+    $('status').textContent = 'Recording… tap the microphone to send.';
+  } catch { $('status').textContent = 'The microphone is not available here.'; }
+});
 (async () => {
-  try { await enter(await call()); }
-  catch(error) {
+  try {
+    const data = await call();
+    bump(); absorb(data,true);
+    $('welcome').hidden = true; $('room').hidden = false;
+    if (invite) await joinInvite();
+    if (groups.length) {
+      let remembered = 0;
+      try { remembered = Number(localStorage.getItem('bmc.group') || 0); } catch {}
+      const target = groups.some(g => g.id === remembered) ? remembered : (activeId || groups[0].id);
+      await openGroup(target);
+    } else render();
+  } catch(error) {
     if (error.status === 401) gate(invite ? 'Pick a username and PIN, or return to your existing profile.' : 'Open the invitation link from your room owner to join.');
     else gate('Unable to open the team room.',error.message);
   }

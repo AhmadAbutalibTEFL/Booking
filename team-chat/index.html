@@ -10,6 +10,7 @@
   <title>Team Room · BookMyClass</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/team-chat/chat.css">
+  <script defer src="/team-chat/qr.js"></script>
   <script defer src="/team-chat/chat.js"></script>
 </head>
 <body>
@@ -32,28 +33,58 @@
         <p id="gateError" class="error" role="status"></p>
       </div>
     </section>
+
     <section id="room" class="room" aria-label="Team Room" hidden>
-      <aside class="sidebar" aria-label="Room members">
+      <aside class="sidebar" id="sidebar" aria-label="Groups">
         <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H5l1.2-3.1A7 7 0 1 1 20 11Z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg></div><div><strong>Team Room</strong><small>BOOKMYCLASS</small></div></div>
-        <div class="side-heading"><h2>People</h2><span id="peopleCount"></span></div>
-        <ul id="people"></ul>
-        <p class="side-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg> Invite-only room</p>
+        <div class="side-search"><input id="groupFilter" type="search" placeholder="Find a group" aria-label="Find a group" autocomplete="off"></div>
+        <div class="side-heading"><h2>Groups</h2><span id="groupCount"></span></div>
+        <ul id="groups" aria-label="Groups"></ul>
+        <p id="noGroups" class="side-note" hidden>No groups yet. Create one, or open an invitation link.</p>
+        <div class="side-foot">
+          <button id="newGroup" class="primary" type="button">New group</button>
+        </div>
       </aside>
-      <div class="chat">
+
+      <div class="chat" id="chatPane">
         <header class="topbar">
-          <div class="mobile-mark mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a7 7 0 0 1-7 7H5l1.2-3.1A7 7 0 1 1 20 11Z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg></div>
-          <div class="topcopy"><h2>Team Room</h2><button id="peopleButton" type="button"><span class="presence-dot"></span><span id="onlineText">Connecting…</span></button></div>
+          <button id="backButton" class="icon-button back" type="button" aria-label="Back to groups">←</button>
+          <span id="groupAvatar" class="group-avatar-slot" aria-hidden="true"></span>
+          <div class="topcopy"><h2 id="groupName">Team Room</h2><button id="groupInfoButton" type="button" aria-label="Group info"><span id="groupSub">Connecting…</span></button></div>
+          <button id="searchButton" class="icon-button" type="button" aria-label="Search this group" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg></button>
           <button id="profileButton" class="icon-button profile-button" type="button" aria-label="My profile" title="My profile"></button>
         </header>
+        <div id="searchBar" class="search-bar" hidden>
+          <input id="searchInput" type="search" aria-label="Search messages" placeholder="Search messages" autocomplete="off">
+          <button id="starredButton" class="subtle" type="button" aria-label="Show starred messages">Starred</button>
+          <button id="searchClose" class="icon-button" type="button" aria-label="Close search">×</button>
+        </div>
+        <div id="searchResults" class="search-results" hidden></div>
+        <button id="pinBar" class="pin-bar" type="button" hidden aria-label="Pinned message"><svg class="pin-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 4 3v2H6v-2l4-3-1-6Z"/><path d="M12 15v5"/></svg><span id="pinText"></span></button>
         <div class="history" id="history" role="region" aria-label="Message history" tabindex="0">
           <button id="older" class="load-more" type="button" hidden>Load older messages</button>
-          <div id="empty" class="empty" hidden><div class="date-label">THE START OF YOUR CHAT</div><h3>Hi, team.</h3><p>Send a message to get the conversation going.</p></div>
+          <div id="empty" class="empty" hidden><div class="date-label">THE START OF THIS CHAT</div><h3>Hi, team.</h3><p>Send a message to get the conversation going.</p></div>
           <ol id="messages" aria-label="Messages"></ol>
         </div>
+        <div id="noGroup" class="empty no-group" hidden>
+          <h3>No group open</h3>
+          <p>Pick a group on the left, create one, or open an invitation link from a teammate.</p>
+        </div>
         <div id="navigation" class="navigation" hidden><button id="next" class="jump" type="button" hidden>Next unread ↓</button><button id="jump" class="jump" type="button">↓ New messages</button></div>
+        <div id="replyBar" class="reply-bar" hidden>
+          <div class="reply-copy"><span class="reply-label">Replying to <b id="replyWho"></b></span><span id="replyText" class="reply-text"></span></div>
+          <button id="replyCancel" class="icon-button" type="button" aria-label="Cancel reply">×</button>
+        </div>
         <form id="composer" class="composer">
           <div class="activity"><span id="typing" role="status"></span><span id="status" role="status"></span></div>
-          <div class="compose-row"><label for="text" class="visually-hidden">Message</label><textarea id="text" placeholder="Write a message…" rows="1" maxlength="2000" dir="auto" enterkeyhint="send"></textarea><button class="send" id="send" aria-label="Send message" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 17-6-6 17-3-8-8-3Z"/><path d="m11 13 4-4"/></svg></button></div>
+          <div id="emojiPanel" class="emoji-panel" hidden aria-label="Emoji"></div>
+          <div class="compose-row">
+            <button id="attachButton" class="icon-button" type="button" aria-label="Attach a file" title="Attach a file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/></svg></button>
+            <input id="fileInput" type="file" hidden accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt">
+            <button id="voiceButton" class="icon-button" type="button" aria-label="Record a voice note" title="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            <button id="emojiButton" class="icon-button" type="button" aria-label="Emoji" title="Emoji">☺</button>
+            <button id="moreButton" class="icon-button" type="button" aria-label="More" title="More">⋯</button>
+            <label for="text" class="visually-hidden">Message</label><textarea id="text" placeholder="Write a message…" rows="1" maxlength="2000" dir="auto" enterkeyhint="send"></textarea><button class="send" id="send" aria-label="Send message" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 17-6-6 17-3-8-8-3Z"/><path d="m11 13 4-4"/></svg></button></div>
         </form>
       </div>
     </section>
