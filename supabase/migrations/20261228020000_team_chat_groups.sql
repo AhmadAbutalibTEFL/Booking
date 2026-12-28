@@ -52,6 +52,8 @@ alter table message add column deleted_by integer references member(id);
 alter table message add column kind text not null default 'text' check (kind in ('text','system'));
 update message set group_id = 1 where group_id is null;
 alter table message alter column group_id set not null;
+-- The previous server version inserts messages without a group; keep it working until the new one is live.
+alter table message alter column group_id set default 1;
 create index message_group on message(group_id, id);
 
 create table message_hidden (
