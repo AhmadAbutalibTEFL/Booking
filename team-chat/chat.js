@@ -233,7 +233,7 @@ function messageNode(message, previous) {
   } else {
     if (message.file) bubble.append(fileNode(message));
     if (!message.file || (message.body && message.body !== message.file.name)) {
-      const text = el('p','message-text',message.body || ''); text.dir='auto'; bubble.append(text);
+      const text = el('p','message-text'); text.dir='auto'; appendText(text, message.body || ''); bubble.append(text);
     }
   }
   const time = el('time','',stamp.format(new Date(message.sentAt))); time.dateTime = message.sentAt;
@@ -269,6 +269,32 @@ function messageNode(message, previous) {
   }
   return [li];
 }
+function appendText(node, body) {
+  const names = new Set([...members.values()].map(m => m.username.toLowerCase()));
+  for (const part of String(body).split(/(@[\p{L}\p{N}_.-]{2,24})/gu)) {
+    if (/^@/.test(part) && names.has(part.slice(1).toLowerCase())) node.append(el('b','mention',part));
+    else if (part) node.append(document.createTextNode(part));
+  }
+}
+const emojiSet = ['😀','😂','🙂','😍','👍','👏','🙏','🎉','🔥','❤️','😮','😢','✅','📌','📚','⏰','💡','☕','🎯','📝','👀','🤝','🙌','💬'];
+function buildEmojiPanel() {
+  const panel = $('emojiPanel');
+  for (const emoji of emojiSet) {
+    const b = el('button','emoji',emoji); b.type = 'button'; b.setAttribute('aria-label',`Insert ${emoji}`);
+    b.addEventListener('click',() => { insertAtCaret(composer,emoji); composer.focus(); saveDraft(); });
+    panel.append(b);
+  }
+}
+function insertAtCaret(field, text) {
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? field.value.length;
+  field.value = field.value.slice(0,start) + text + field.value.slice(end);
+  field.selectionStart = field.selectionEnd = start + text.length;
+}
+function draftKey(id) { return `bmc.draft.${id}`; }
+function saveDraft() { try { if (activeId) localStorage.setItem(draftKey(activeId),composer.value); } catch {} }
+function loadDraft() { try { composer.value = (activeId && localStorage.getItem(draftKey(activeId))) || ''; } catch { composer.value = ''; } }
+function clearDraft() { try { if (activeId) localStorage.removeItem(draftKey(activeId)); } catch {} }
 function fileUrl(file) { return `${api}?file=${file.id}`; }
 function sizeText(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -474,6 +500,7 @@ async function openGroup(id) {
       }
     }
     render({scroll:!unreadStart,center:unreadStart}); $('status').textContent = '';
+    loadDraft(); $('emojiPanel').hidden = true;
     sendPresence(); schedule(1200);
   } catch (error) { fail(error); }
 }
@@ -534,12 +561,16 @@ $('composer').addEventListener('submit',async e => {
     await call('send',pending);
     if (generation !== current) return;
     if (composer.value.trim() === text) composer.value = '';
+    clearDraft();
     pending = null; pinned = true; clearReply();
     if (rangePaused) await latest(); else refreshSoon();
   } catch(error) { if (generation === current) fail(error); }
   finally { $('send').disabled = false; }
 });
+$('emojiButton').addEventListener('click',() => { $('emojiPanel').hidden = !$('emojiPanel').hidden; });
+buildEmojiPanel();
 composer.addEventListener('input',() => {
+  saveDraft();
   const now = Date.now();
   if (composer.value && now - typingSent > 2800) { typingSent = now; sendPresence(true); }
   if (!composer.value && typingSent) { typingSent = 0; sendPresence(false); }

@@ -248,6 +248,26 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await y.bringToFront();
     await msg(y,'This message was deleted').waitFor();
 
+    // Mentions, drafts and the emoji panel
+    await x.bringToFront();
+    await send(x,'@Omar can you check the timetable?');
+    await y.bringToFront();
+    await y.locator('.mention').first().waitFor();
+    assert.equal(await y.locator('.mention').first().textContent(),'@Omar');
+    await x.bringToFront();
+    await openGroup(x,'Team Room');
+    await x.getByRole('textbox',{name:'Message'}).fill('draft in progress');
+    await openGroup(x,'Grade 6');
+    await x.waitForFunction(() => document.getElementById('text').value === '');
+    await openGroup(x,'Team Room');
+    await x.waitForFunction(() => document.getElementById('text').value === 'draft in progress');
+    await x.getByRole('textbox',{name:'Message'}).fill('');
+    await x.getByRole('button',{name:'Emoji'}).click();
+    await x.getByRole('button',{name:'Insert 🎉'}).click();
+    assert.ok((await x.getByRole('textbox',{name:'Message'}).inputValue()).includes('🎉'));
+    await x.getByRole('textbox',{name:'Message'}).fill('');
+    await openGroup(x,'Grade 6');
+
     // Pinned messages, forwarding and the admin activity log
     await x.bringToFront();
     await x.getByRole('button',{name:'Actions for message from Omar'}).first().click();

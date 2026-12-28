@@ -1345,3 +1345,33 @@ dialog::backdrop {
   flex: none;
   color: var(--teal);
 }
+.emoji-panel {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  padding: 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--canvas);
+  max-height: 132px;
+  overflow: auto;
+}
+.emoji {
+  border: 0;
+  background: none;
+  font-size: 19px;
+  padding: 3px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.emoji:hover {
+  background: var(--panel);
+}
+.mention {
+  color: var(--teal);
+  background: var(--soft);
+  border-radius: 5px;
+  padding: 0 3px;
+  font-weight: 700;
+}
