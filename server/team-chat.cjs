@@ -108,7 +108,7 @@ function can(role, permissions, key) {
 }
 function rank(role) { return role === 'owner' ? 3 : role === 'admin' ? 2 : 1; }
 
-function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
+function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, fileBudget = 200 * 1024 * 1024 }) {
   const q = (s, args) => db.query(s, args);
   const table = name => `${schema}.${name}`;
   async function limit(res, scope, key, amount, delay) {
@@ -309,7 +309,8 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         m.reply_to as "replyTo",m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,
         m.expires_at as "expiresAt",exists(select 1 from ${table('message_star')} st where st.message_id=m.id and st.member_id=$2) as starred,
         a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
-        a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
+        a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration",
+        a.removed_at is not null as "fileRemoved"
       from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
       where m.group_id=$1 and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$2)
         and (m.expires_at is null or m.expires_at > clock_timestamp())
@@ -327,7 +328,8 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
           m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,
           m.expires_at as "expiresAt",exists(select 1 from ${table('message_star')} st where st.message_id=m.id and st.member_id=$2) as starred,
           a.id as "fileId",a.name as "fileName",a.mime as "fileMime",a.size as "fileSize",
-          a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration"
+          a.width as "fileWidth",a.height as "fileHeight",a.duration_ms as "fileDuration",
+          a.removed_at is not null as "fileRemoved"
         from ${table('message')} m left join ${table('attachment')} a on a.message_id=m.id
         where m.group_id=$1 and m.id=any($3::int[])`, [active.id, id, watched])).rows;
       for (const row of rows) messages.push(shape(row));
@@ -370,9 +372,21 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
   }
   function shape(row) {
     const file = row.fileId ? { id: row.fileId, name: row.fileName, mime: row.fileMime, size: row.fileSize,
-      width: row.fileWidth, height: row.fileHeight, duration: row.fileDuration } : null;
-    const { fileId, fileName, fileMime, fileSize, fileWidth, fileHeight, fileDuration, ...rest } = row;
+      width: row.fileWidth, height: row.fileHeight, duration: row.fileDuration, removed: Boolean(row.fileRemoved) } : null;
+    const { fileId, fileName, fileMime, fileSize, fileWidth, fileHeight, fileDuration, fileRemoved, ...rest } = row;
     return { ...rest, body: row.deletedAt ? null : row.body, file: row.deletedAt ? null : file };
+  }
+  // Keep the room inside its storage budget: the oldest stored files are released first,
+  // the message and the file name stay so the conversation still reads correctly.
+  async function trimStorage(tq, keepId) {
+    const { rows: [{ total }] } = await tq(`select coalesce(sum(size),0)::bigint as total from ${table('attachment')} where removed_at is null`);
+    let over = Number(total) - fileBudget;
+    if (over <= 0) return 0;
+    const { rows } = await tq(`select id,size from ${table('attachment')} where removed_at is null and ($1::int is null or id<>$1) order by id asc`, [keepId]);
+    const doomed = [];
+    for (const row of rows) { if (over <= 0) break; doomed.push(row.id); over -= row.size; }
+    if (doomed.length) await tq(`update ${table('attachment')} set bytes=null,removed_at=clock_timestamp() where id=any($1::int[])`, [doomed]);
+    return doomed.length;
   }
   async function imageFrom(value, tooLarge) {
     if (value === null) return null;
@@ -472,8 +486,10 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         const messageId = inserted.rows[0]?.id
           || (await tq(`select id from ${table('message')} where member_id=$1 and client_id=$2`, [id, body.clientId])).rows[0].id;
         if (inserted.rows.length) {
-          await tq(`insert into ${table('attachment')}(message_id,name,mime,size,bytes,width,height,duration_ms)
-            values ($1,$2,$3,$4,$5,$6,$7,$8)`, [messageId, cleanName, mime, bytes.length, bytes, width, height, duration]);
+          const attachment = await tq(`insert into ${table('attachment')}(message_id,name,mime,size,bytes,width,height,duration_ms)
+            values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`, [messageId, cleanName, mime, bytes.length, bytes, width, height, duration]);
+          // The file just sent is never the one released.
+          await trimStorage(tq, attachment.rows[0]?.id ?? null);
           await tq(`update ${table('group_member')} set typing_until=null where group_id=$1 and member_id=$2`, [group.id, id]);
         }
         return { id: messageId };
@@ -830,7 +846,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay }) {
         const file = await authorized(req, async (tq, id) => (await tq(`select a.bytes,a.mime,a.name from ${table('attachment')} a
           join ${table('message')} m on m.id=a.message_id
           join ${table('group_member')} gm on gm.group_id=m.group_id and gm.member_id=$2
-          where a.id=$1 and m.deleted_at is null`, [fileId, id])).rows[0]);
+          where a.id=$1 and m.deleted_at is null and a.bytes is not null`, [fileId, id])).rows[0]);
         if (!file) throw issue(404, 'That file is not here.');
         res.setHeader('Content-Type', file.mime);
         res.setHeader('Content-Disposition', `${/^(image|audio)\//.test(file.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`);

@@ -328,6 +328,11 @@ function sizeText(bytes) {
 }
 function fileNode(message) {
   const file = message.file;
+  if (file.removed) {
+    const card = el('div','file-card removed');
+    card.append(el('span','file-name',file.name),el('span','file-size','Removed to save space'));
+    return card;
+  }
   if (/^image\//.test(file.mime)) {
     const button = el('button','image-open'); button.type = 'button';
     button.setAttribute('aria-label',`Open picture ${file.name}`);

@@ -27,6 +27,7 @@ module.exports = function teamChat(req, res) {
         }
       };
       handler = createHandler(db, { pepper: process.env.TEAM_CHAT_PEPPER,
+        fileBudget: Number(process.env.TEAM_CHAT_FILE_BUDGET_MB) > 0 ? Number(process.env.TEAM_CHAT_FILE_BUDGET_MB) * 1024 * 1024 : undefined,
         ipFor: req => (req.headers['x-vercel-forwarded-for'] || 'unavailable').split(',')[0].trim().slice(0,64) });
     } catch { console.error('team-chat: invalid configuration'); }
   }

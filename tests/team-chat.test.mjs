@@ -33,12 +33,13 @@ before(async () => {
   await storage.exec(await readFile('supabase/migrations/20261228030000_team_chat_media.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228040000_team_chat_pins.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228050000_team_chat_extras.sql','utf8'));
+  await storage.exec(await readFile('supabase/migrations/20261228060000_team_chat_storage_budget.sql','utf8'));
   await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
   const db = {
     query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
     transaction: f => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return f((sql,args) => tx.query(sql,args)); })
   };
-  const handler = createHandler(db,{pepper:randomBytes(32).toString('base64url'),ipFor:req => req.headers['x-test-source'] || 'local-browser'});
+  const handler = createHandler(db,{pepper:randomBytes(32).toString('base64url'),fileBudget:1024*1024,ipFor:req => req.headers['x-test-source'] || 'local-browser'});
   const key = join(dir,'key.pem'), cert = join(dir,'cert.pem');
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
   server = createServer({key:await readFile(key),cert:await readFile(cert)},async(req,res) => {
@@ -181,6 +182,23 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await anonymous.close();
     assert.equal((await post(phone,'attach',{group:1,name:'big.pdf',mime:'application/pdf',data:Buffer.alloc(3300000).toString('base64'),clientId:randomUUID()})).status(),413);
     assert.equal((await post(phone,'attach',{group:1,name:'bad.exe',mime:'application/x-msdownload',data:'QQ==',clientId:randomUUID()})).status(),400);
+    // Storage budget: the oldest files are released, the messages stay.
+    const chunk = Buffer.alloc(512000,7).toString('base64');
+    const clip = async name => {
+      const answer = await post(phone,'attach',{group:1,name,mime:'text/plain',data:chunk,clientId:randomUUID()});
+      assert.equal(answer.status(),200);
+      return (await answer.json()).id;
+    };
+    const clip1 = await clip('clip-1.txt'), clip2 = await clip('clip-2.txt'), clip3 = await clip('clip-3.txt');
+    const roomNow = await (await get(phone,'?group=1')).json();
+    const first = roomNow.messages.find(m => m.id === clip1)?.file;
+    const last = roomNow.messages.find(m => m.id === clip3)?.file;
+    assert.ok(roomNow.messages.some(m => m.id === clip1), 'the message stays when its file is released');
+    assert.equal(first.removed,true);
+    assert.equal(first.name,'clip-1.txt');
+    assert.equal(last.removed,false);
+    assert.equal((await get(phone,`?file=${first.id}`)).status(),404);
+    assert.equal((await get(phone,`?file=${last.id}`)).status(),200);
     await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
     await msg(y,'Perfect. See you all there!').waitFor();
     const z=await fresh.newPage();

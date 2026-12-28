@@ -1462,3 +1462,7 @@ dialog::backdrop {
 .member-tools {
   margin-left: auto;
 }
+.file-card.removed {
+  opacity: 0.75;
+  border-style: dashed;
+}
