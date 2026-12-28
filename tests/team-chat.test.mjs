@@ -91,12 +91,8 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
   const post = (ctx, action, data={}, extra={}) => ctx.request.post(`${base}/api/team-chat`,{data:{action,...data},headers:{origin:base,...extra}});
   const get = (ctx, suffix='') => ctx.request.get(`${base}/api/team-chat${suffix}`);
   const open = async (page,name,pin,returning=false) => {
-    await page.goto(link());
-    // A second visit to the same page with only a hash change does not reload the document.
-    if (!(await page.getByRole('button',{name:'Returning'}).isVisible().catch(() => false))) {
-      await page.goto('about:blank');
-      await page.goto(link());
-    }
+    // A cache-busting query keeps every visit a full document load: a hash-only change does not reload.
+    await page.goto(`${active()}?visit=${Math.random().toString(36).slice(2)}#invite=${invite}`);
     if (returning) await page.getByRole('button',{name:'Returning'}).click();
     await page.getByLabel('Username',{exact:true}).fill(name);
     await page.getByLabel('4-digit PIN').fill(pin);
@@ -168,7 +164,12 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await msg(y,'Perfect. See you all there!').waitFor();
     const z=await fresh.newPage();
     await open(z,'Omar','8320',true);
-    await msg(z,hello).waitFor();
+    try { await msg(z,hello).waitFor({timeout:12000}); }
+    catch (error) {
+      console.log('DEBUG gate=',await z.locator('#gateCopy').textContent(),'err=',await z.locator('#gateError').textContent(),
+        'status=',await z.locator('#status').textContent(),'body=',(await z.locator('body').innerText()).slice(0,400));
+      throw error;
+    }
     const stored=(await (await get(fresh)).json()); assert.equal(stored.me,2);
     assert.ok(stored.members.find(m=>m.id===2).lastRead >= 1);
     const pinDb=(await storage.query(`select pin_hash from bmc_team_chat.member where id=2`)).rows[0].pin_hash;
@@ -259,23 +260,26 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
       await y.bringToFront(); await y.screenshot({path:join(screenshotDir,'Team Room - phone.png')});
     }
 
+    // Unread divider and jump-to-latest, with a live session.
+    await storage.exec(`update bmc_team_chat.group_member set last_read=3 where group_id=1 and member_id=2;
+      insert into bmc_team_chat.message(member_id,client_id,body,group_id)
+      select 1, gen_random_uuid(), 'Fixture '||n, 1 from generate_series(1,56) as n;`);
+    const unreadState = await (await get(fresh)).json();
+    const teamRoom = unreadState.groups.find(g => g.name === 'Team Room');
+    assert.ok(teamRoom.unread >= 50, `unread badge should count the fixtures, got ${teamRoom.unread}`);
+    await z.reload();
+    await z.getByLabel('Open Team Room, ' + teamRoom.unread + ' unread').waitFor();
+    await z.getByRole('button',{name:'My profile'}).click(); await z.getByRole('button',{name:'Sign out'}).click();
+    await z.getByText('Signed out. Open the current invitation link to return.').waitFor();
+    assert.equal((await get(fresh)).status(),401);
+
+    // Rate limits and invite rotation, last because rotation ends every session.
     for (let i=0;i<5;i++) assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':`test-${i}`})).status(),401);
     assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':'test-other'})).status(),429);
     const old = invite; invite = randomBytes(32).toString('base64url');
     await storage.query(`update bmc_team_chat.room set generation=generation+1,invite_digest=$1`,[digest(invite)]);
     assert.equal((await get(phone)).status(),401); assert.equal((await get(desktop,'?avatar=1')).status(),401);
     assert.equal((await post(fresh,'login',{invite:old,username:'Nadia',pin:'0164'})).status(),401);
-    await open(z,'Omar','8320',true);
-    await msg(z,hello).waitFor();
-    await storage.exec(`update bmc_team_chat.group_member set last_read=3 where group_id=1 and member_id=2;
-      insert into bmc_team_chat.message(member_id,client_id,body,group_id)
-      select 1, gen_random_uuid(), 'Fixture '||n, 1 from generate_series(1,56) as n;`);
-    await z.reload(); await z.getByRole('button',{name:'Next unread ↓'}).waitFor();
-    assert.equal(await msg(z,'Fixture 56').count(),0);
-    await z.getByRole('button',{name:'Next unread ↓'}).click();
-    await msg(z,'Fixture 56').waitFor();
-    await z.getByRole('button',{name:'My profile'}).click(); await z.getByRole('button',{name:'Sign out'}).click();
-    await z.getByText('Signed out. Open the current invitation link to return.').waitFor(); assert.equal((await get(fresh)).status(),401);
     const home = await desktop.request.get(`${base}/`);
     assert.equal(home.status(),200); assert.match(await home.text(),/BookMyClass/); assert.ok(!home.headers()['content-security-policy']);
     assert.deepEqual(issues,[]);

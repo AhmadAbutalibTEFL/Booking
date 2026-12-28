@@ -1185,3 +1185,20 @@ dialog::backdrop {
   height: 30px;
   font-size: 10px;
 }
+.topbar #groupInfoButton {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar #groupInfoButton:hover {
+  color: var(--teal);
+}
