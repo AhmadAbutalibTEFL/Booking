@@ -793,6 +793,19 @@ async function groupInfo() {
   });
   inviteLine.append(inviteText,copy,create);
   inviteSection.append(inviteLine,el('p','hint',groupInvite ? 'Anyone with this link can join this group.' : 'No link yet. Create one to invite someone new.'));
+  if (groupInvite && typeof qrcode === 'function') {
+    try {
+      const qr = qrcode(0,'M'); qr.addData(inviteText.value); qr.make();
+      const count = qr.getModuleCount(), size = 168, cell = size / count;
+      const canvas = el('canvas','qr'); canvas.width = size; canvas.height = size;
+      canvas.setAttribute('aria-label','Invitation QR code'); canvas.setAttribute('role','img');
+      const paint = canvas.getContext('2d');
+      paint.fillStyle = '#ffffff'; paint.fillRect(0,0,size,size);
+      paint.fillStyle = '#143644';
+      for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r,c)) paint.fillRect(Math.floor(c*cell),Math.floor(r*cell),Math.ceil(cell),Math.ceil(cell));
+      inviteSection.append(canvas,el('p','hint','Scan this with a phone camera to join.'));
+    } catch {}
+  }
   box.append(inviteSection);
 
   const notifySection = el('section','info-section');

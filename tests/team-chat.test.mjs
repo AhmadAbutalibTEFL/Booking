@@ -44,7 +44,7 @@ before(async () => {
   server = createServer({key:await readFile(key),cert:await readFile(cert)},async(req,res) => {
     const path = new URL(req.url,'https://localhost').pathname;
     if (path === '/api/team-chat') return handler(req,res);
-    const files = {'/team-chat/':['team-chat/index.html','text/html'],'/team-chat/chat.js':['team-chat/chat.js','text/javascript'],
+    const files = {'/team-chat/':['team-chat/index.html','text/html'],'/team-chat/chat.js':['team-chat/chat.js','text/javascript'],'/team-chat/qr.js':['team-chat/qr.js','text/javascript'],
       '/team-chat/chat.css':['team-chat/chat.css','text/css'],'/favicon.ico':['favicon.ico','image/x-icon'],'/':['index.html','text/html']};
     const file = files[path];
     if (!file) { res.statusCode=404; return res.end(); }
@@ -211,6 +211,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.getByRole('button',{name:'Create group'}).click();
     await x.getByRole('heading',{name:'Group info'}).waitFor();
     const groupLink = await x.getByLabel('Invitation link').inputValue();
+    await x.getByLabel('Invitation QR code').waitFor();
     assert.match(groupLink,/\/team-chat\/#invite=[\w-]{43}$/);
     const groupInvite = groupLink.split('#invite=')[1];
     assert.equal(await x.getByLabel('Who can send messages').inputValue(),'all');

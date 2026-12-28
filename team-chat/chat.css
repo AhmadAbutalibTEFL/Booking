@@ -1444,3 +1444,12 @@ dialog::backdrop {
     height: 40px;
   }
 }
+.qr {
+  margin-top: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  width: 168px;
+  height: 168px;
+  image-rendering: pixelated;
+}
