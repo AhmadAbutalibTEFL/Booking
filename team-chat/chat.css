@@ -1453,3 +1453,12 @@ dialog::backdrop {
   height: 168px;
   image-rendering: pixelated;
 }
+.member-row {
+  flex-wrap: wrap;
+}
+.member-row > div:not(.member-tools) {
+  flex: 1 1 120px;
+}
+.member-tools {
+  margin-left: auto;
+}
