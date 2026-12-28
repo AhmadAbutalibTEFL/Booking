@@ -199,6 +199,12 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.equal(last.removed,false);
     assert.equal((await get(phone,`?file=${first.id}`)).status(),404);
     assert.equal((await get(phone,`?file=${last.id}`)).status(),200);
+    if (screenshotDir) {
+      await y.getByText('Removed to save space').first().waitFor({timeout:8000});
+      await mkdir(screenshotDir,{recursive:true});
+      await y.bringToFront();
+      await y.screenshot({path:join(screenshotDir,'5-file-removed.png')});
+    }
     await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
     await msg(y,'Perfect. See you all there!').waitFor();
     const z=await fresh.newPage();
