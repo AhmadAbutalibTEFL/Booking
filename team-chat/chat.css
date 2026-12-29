@@ -1604,3 +1604,144 @@ body {
   .welcome-card, .dialog-card, .room, .message { animation: none !important; }
   .primary, .send, .icon-button, .jump, .group-row, .group-open, .segmented button, .action, .react-button { transition: none !important; }
 }
+
+/* ---- Room feedback and small controls (Dec 2026) ---- */
+#composer { position: relative; }
+.toast {
+  position: fixed;
+  inset-inline: 0;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(92vw, 420px);
+  padding: 9px 15px;
+  border-radius: 999px;
+  background: var(--side);
+  color: var(--sidetext);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 14px 34px #10343e45;
+  z-index: 60;
+  pointer-events: none;
+}
+.mention-list {
+  position: absolute;
+  inset-inline-start: 20px;
+  bottom: calc(100% - 6px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  min-width: 180px;
+  max-width: 70vw;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 16px 34px #10343e33;
+  z-index: 40;
+}
+.mention-hit {
+  width: 100%;
+  text-align: start;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.mention-hit:hover { background: var(--soft); }
+.recording {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 20px 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--canvas);
+  font-size: 13px;
+}
+.record-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c0392b;
+  animation: pulse 1.1s ease-in-out infinite;
+}
+.record-time { font-variant-numeric: tabular-nums; font-weight: 650; margin-inline-end: auto; }
+@keyframes pulse { 50% { opacity: .25; } }
+.poll-field { display: flex; align-items: center; gap: 6px; }
+.poll-field input { flex: 1; min-width: 0; }
+.ballot-option { position: relative; overflow: hidden; }
+.ballot-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--soft);
+  opacity: .8;
+  pointer-events: none;
+}
+.ballot-option > span:not(.ballot-fill) { position: relative; z-index: 1; }
+.ballot-pct { color: var(--quiet); font-variant-numeric: tabular-nums; font-size: 12px; }
+.ballot-option.closed { cursor: default; opacity: .85; }
+.ballot-note { font-size: 12px; color: var(--quiet); }
+.search-filters {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 16px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex-wrap: wrap;
+}
+.search-filters select,
+.search-filters input { font-size: 13px; padding: 6px 8px; border-radius: 9px; }
+.invite-limits { display: grid; gap: 5px; margin-top: 6px; }
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.file-button:hover { background: var(--soft); }
+.chat.dropping::after {
+  content: "Drop the file to send it";
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--teal);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  color: var(--teal);
+  font-weight: 700;
+  z-index: 30;
+  pointer-events: none;
+}
+.chat { position: relative; }
+/* Mixed Arabic and Latin names stay attached to their avatar. */
+.message-name,
+.member-row .name,
+.group-title,
+.topcopy h2,
+.search-hit strong { unicode-bidi: isolate; }
+.avatar,
+.group-avatar { flex: 0 0 auto; }
+/* Touch screens have no hover: keep the message actions visible. */
+@media (hover: none) {
+  .bubble-tools { opacity: 1; }
+}
+@media (max-width: 560px) {
+  #emojiButton { display: none; }
+  .compose-row { gap: 6px; }
+}
+.hint a { color: var(--teal); font-weight: 600; }

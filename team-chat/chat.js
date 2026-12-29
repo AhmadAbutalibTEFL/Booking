@@ -2,12 +2,17 @@
 const $ = id => document.getElementById(id);
 const api = '/api/team-chat';
 const choices = [['👍','Thumbs up'],['❤️','Heart'],['😂','Laugh'],['🎉','Celebrate'],['👏','Applause'],['👀','Eyes']];
-const stamp = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+const stamp = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',hour12:true});
 const day = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'});
+const full = new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+const zone = new Intl.DateTimeFormat(undefined,{timeZoneName:'short'});
 const historyPane = $('history');
 const messageList = $('messages');
 const composer = $('text');
 const modal = $('dialog');
+const toastNode = el('div','toast');
+toastNode.id = 'toast'; toastNode.setAttribute('role','status'); toastNode.setAttribute('aria-live','polite'); toastNode.hidden = true;
+document.body.append(toastNode);
 let invite = /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] || '';
 if (location.hash) history.replaceState(null,'',location.pathname);
 let mode = 'register', me = 0, profile = null, groups = [], group = null;
@@ -26,6 +31,18 @@ function el(tag, cls = '', text = '') {
 }
 function button(text, cls, click, label = text) {
   const b = el('button',cls,text); b.type = 'button'; b.setAttribute('aria-label',label); b.addEventListener('click',click); return b;
+}
+let toastTimer = 0;
+function toast(text) {
+  toastNode.textContent = text; toastNode.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastNode.hidden = true; }, 2600);
+}
+function timeNode(value, cls = '') {
+  const date = new Date(value);
+  const node = el('time',cls,stamp.format(date));
+  node.dateTime = date.toISOString();
+  node.title = full.format(date);
+  return node;
 }
 function icon(paths) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -138,8 +155,10 @@ function groupRow(item) {
   top.append(name);
   if (item.last) top.append(el('span','group-time',shortTime(item.last.sentAt)));
   const bottom = el('div','group-bottom');
-  const preview = item.last
-    ? `${item.last.memberId === me ? 'You: ' : ''}${item.last.body ? item.last.body.slice(0,60) : 'Message deleted'}`
+  const kindLabel = { voice: 'Voice note', image: 'Photo', video: 'Video' };
+  const last = item.last;
+  const preview = last
+    ? `${last.memberId === me ? 'You: ' : ''}${last.body ? (kindLabel[last.kind] || last.body.slice(0,60)) : 'Message deleted'}`
     : 'No messages yet';
   bottom.append(el('span','group-preview',preview));
   if (item.muted) bottom.append(el('span','mute-mark','🔇'));
@@ -208,7 +227,6 @@ function canDo(key) {
   return rule === 'all' || group.role === 'admin';
 }
 function quoteFor(message) {
-  if (message.forwarded) bubble.append(el('div','forwarded','Forwarded'));
   if (message.replyTo) {
     const source = messages.get(message.replyTo) || replyIndex[message.replyTo];
     const who = members.get(source?.memberId)?.username || source?.username || 'Member';
@@ -224,6 +242,7 @@ function messageNode(message, previous) {
   if (!own) {
     const name = el('b','message-name',user?.username || 'Member'); name.dir='auto'; bubble.append(name);
   }
+  if (message.forwarded) bubble.append(el('div','forwarded','Forwarded'));
   if (message.replyTo) {
     const quoted = quoteFor(message);
     const quote = el('div','quoted');
@@ -240,8 +259,7 @@ function messageNode(message, previous) {
       const text = el('p','message-text'); text.dir='auto'; appendText(text, message.body || ''); bubble.append(text);
     }
   }
-  const time = el('time','',stamp.format(new Date(message.sentAt))); time.dateTime = message.sentAt;
-  const foot = el('div','foot'); foot.append(time);
+  const foot = el('div','foot'); foot.append(timeNode(message.sentAt));
   if (message.editedAt && !message.deletedAt) foot.append(el('span','edited','edited'));
   const readers = own ? readBy(message) : [];
   if (readers.length) foot.append(button(`✓✓ Seen by ${readers.length}`,'seen',() => readDialog(message)));
@@ -280,7 +298,9 @@ function appendText(node, body) {
     else if (part) node.append(document.createTextNode(part));
   }
 }
-const emojiSet = ['😀','😂','🙂','😍','👍','👏','🙏','🎉','🔥','❤️','😮','😢','✅','📌','📚','⏰','💡','☕','🎯','📝','👀','🤝','🙌','💬'];
+const emojiSet = ['😀','😃','😄','😁','😆','😂','🙂','😉','😊','😍','😘','😎','🤔','😐','😴','😮','😢','😭','😅','🙃',
+  '👍','👎','👏','🙌','🙏','🤝','💪','✌️','👀','🤞',
+  '❤️','🧡','💛','💚','💙','💜','🔥','✨','🎉','🎊','🥳','💯','⭐','✅','❌','⚠️','📌','📚','📝','⏰','💡','☕','🍵','🎯','💬','📎','📷','🎵','🏫','🌙'];
 function buildEmojiPanel() {
   const panel = $('emojiPanel');
   for (const emoji of emojiSet) {
@@ -302,21 +322,33 @@ function clearDraft() { try { if (activeId) localStorage.removeItem(draftKey(act
 function ballotNode(message) {
   const ballot = message.ballot;
   const box = el('div','ballot');
+  // An event that has already started keeps its result visible but stops taking votes.
+  const past = Boolean(ballot.startsAt) && new Date(ballot.startsAt) < new Date();
+  if (past) box.classList.add('past');
   if (ballot.kind === 'event' && ballot.startsAt) {
     const when = new Date(ballot.startsAt);
-    box.append(el('div','ballot-when',`${day.format(when)} · ${stamp.format(when)}${ballot.place ? ` · ${ballot.place}` : ''}`));
+    const line = el('div','ballot-when',`${day.format(when)} · ${stamp.format(when)} · ${zone.format(when)}${ballot.place ? ` · ${ballot.place}` : ''}`);
+    line.title = full.format(when);
+    box.append(line);
   }
   box.append(el('strong','ballot-q',ballot.question));
+  if (past) box.append(el('div','ballot-note','This event has already started.'));
+  const total = ballot.options.reduce((sum, option) => sum + option.votes, 0);
   for (const option of ballot.options) {
-    const b = el('button',`ballot-option${option.mine ? ' mine' : ''}`);
-    b.type = 'button';
-    b.setAttribute('aria-label',`${option.label}, ${option.votes} ${option.votes === 1 ? 'vote' : 'votes'}`);
-    b.append(el('span','ballot-label',option.label),el('span','ballot-count',String(option.votes)));
-    b.addEventListener('click',async () => {
-      try { await call('vote',{poll:ballot.id,option:option.id}); refreshSoon(); }
-      catch (error) { fail(error); }
-    });
-    box.append(b);
+    const percent = total ? Math.round(option.votes / total * 100) : 0;
+    const row = el(past ? 'div' : 'button',`ballot-option${option.mine ? ' mine' : ''}${past ? ' closed' : ''}`);
+    row.setAttribute('aria-label',`${option.label}, ${option.votes} ${option.votes === 1 ? 'vote' : 'votes'}`);
+    if (!past) {
+      row.type = 'button';
+      row.addEventListener('click',async () => {
+        try { await call('vote',{poll:ballot.id,option:option.id}); refreshSoon(); }
+        catch (error) { fail(error); }
+      });
+    }
+    const fill = el('span','ballot-fill'); fill.style.width = `${percent}%`; fill.setAttribute('aria-hidden','true');
+    row.append(fill,el('span','ballot-label',option.label),el('span','ballot-count',String(option.votes)));
+    if (total) row.append(el('span','ballot-pct',`${percent}%`));
+    box.append(row);
   }
   return box;
 }
@@ -373,8 +405,8 @@ function actionsDialog(message) {
     box.append(button('Reply','action',() => { startReply(message); modal.close(); }));
     box.append(button('React','action',() => reactionDialog(message)));
     box.append(button('Copy text','action',async () => {
-      try { await navigator.clipboard.writeText(message.body || ''); $('status').textContent = 'Copied'; }
-      catch { $('status').textContent = 'Copy is not available here.'; }
+      try { await navigator.clipboard.writeText(message.body || ''); toast('Message copied'); }
+      catch { toast('Copy is not available here.'); }
       modal.close();
     }));
     if (own) box.append(button('Edit message','action',() => editDialog(message)));
@@ -382,12 +414,17 @@ function actionsDialog(message) {
   if (!message.deletedAt) {
     const pinned = (group?.pins || []).some(p => p.id === message.id);
     if (canDo('pin')) box.append(button(pinned ? 'Unpin message' : 'Pin message','action',async () => {
-      try { await call('pin',{message:message.id,on:!pinned}); modal.close(); refreshSoon(); }
-      catch (error) { fail(error); modal.close(); }
+      try {
+        await call('pin',{message:message.id,on:!pinned}); modal.close(); refreshSoon();
+        toast(pinned ? 'Unpinned' : 'Pinned at the top of the room');
+      } catch (error) { fail(error); modal.close(); }
     }));
     box.append(button(message.starred ? 'Remove star' : 'Star message','action',async () => {
-      try { await call('star',{message:message.id,on:!message.starred}); modal.close(); refreshSoon(); }
-      catch (error) { fail(error); modal.close(); }
+      try {
+        await call('star',{message:message.id,on:!message.starred});
+        message.starred = !message.starred; modal.close(); refreshSoon();
+        toast(message.starred ? 'Starred. Open Search, then Starred.' : 'Star removed');
+      } catch (error) { fail(error); modal.close(); }
     }));
     if (groups.length > 1) box.append(button('Forward','action',() => forwardDialog(message)));
   }
@@ -397,7 +434,7 @@ function actionsDialog(message) {
   }));
   if (!message.deletedAt && (own || canDo('delete_others'))) {
     box.append(button('Delete for everyone','action danger',async () => {
-      try { await call('delete',{message:message.id,scope:'all'}); modal.close(); refreshSoon(); }
+      try { await call('delete',{message:message.id,scope:'all'}); modal.close(); refreshSoon(); toast('Message deleted for everyone'); }
       catch (error) { fail(error); modal.close(); }
     }));
   }
@@ -408,6 +445,9 @@ $('moreButton').addEventListener('click',() => {
   const box = el('div','actions');
   box.append(button('Create a poll','action',() => pollDialog()));
   box.append(button('Create an event','action',() => eventDialog()));
+  box.append(button('Send a photo or file','action',() => { modal.close(); $('fileInput').click(); }));
+  box.append(button('Emoji','action',() => { modal.close(); $('emojiPanel').hidden = false; composer.focus(); }));
+  box.append(el('p','hint','Photos, PDF, Word, Excel, PowerPoint and text files up to 3 MB. Drag a file onto the chat to send it.'));
   dialog('More',box);
 });
 function pollDialog() {
@@ -415,10 +455,27 @@ function pollDialog() {
   const question = el('input'); question.id = 'pollQuestion'; question.maxLength = 200; question.setAttribute('aria-label','Poll question');
   const fields = el('div','poll-fields');
   const options = [];
-  for (let i = 0; i < 3; i++) {
-    const field = el('input'); field.maxLength = 80; field.setAttribute('aria-label',`Choice ${i + 1}`); field.placeholder = `Choice ${i + 1}`;
-    options.push(field); fields.append(field);
-  }
+  const add = button('Add a choice','subtle',() => addChoice());
+  const addChoice = () => {
+    if (options.length >= 10) return;
+    const line = el('div','poll-field');
+    const field = el('input'); field.maxLength = 80;
+    field.setAttribute('aria-label',`Choice ${options.length + 1}`); field.placeholder = `Choice ${options.length + 1}`;
+    const remove = button('×','icon-button',() => {
+      if (options.length <= 2) { field.value = ''; return; }
+      options.splice(options.indexOf(field),1); line.remove(); relabel();
+    },`Remove choice ${options.length + 1}`);
+    options.push(field);
+    line.append(field,remove); fields.append(line);
+    relabel();
+  };
+  const relabel = () => {
+    options.forEach((field,index) => {
+      field.setAttribute('aria-label',`Choice ${index + 1}`); field.placeholder = `Choice ${index + 1}`;
+    });
+    add.disabled = options.length >= 10;
+  };
+  addChoice(); addChoice();
   const feedback = el('p','error'); feedback.setAttribute('role','status');
   const row = el('div','dialog-actions');
   const create = button('Send poll','primary',async () => {
@@ -430,7 +487,7 @@ function pollDialog() {
     finally { create.disabled = false; }
   });
   row.append(create,button('Cancel','subtle',() => modal.close()));
-  box.append(el('label','field-label','Question'),question,el('label','field-label','Choices'),fields,feedback,row);
+  box.append(el('label','field-label','Question'),question,el('label','field-label','Choices'),fields,add,feedback,row);
   dialog('New poll',box); question.focus();
 }
 function eventDialog() {
@@ -450,7 +507,8 @@ function eventDialog() {
     finally { create.disabled = false; }
   });
   row.append(create,button('Cancel','subtle',() => modal.close()));
-  box.append(el('label','field-label','Event name'),title,el('label','field-label','Starts'),when,el('label','field-label','Place (optional)'),place,feedback,row);
+  box.append(el('label','field-label','Event name'),title,el('label','field-label','Starts'),when,
+    el('p','hint','Everyone sees this in their own time zone.'),el('label','field-label','Place (optional)'),place,feedback,row);
   dialog('New event',box); title.focus();
 }
 function forwardDialog(message) {
@@ -667,6 +725,7 @@ $('composer').addEventListener('submit',async e => {
     await call('send',pending);
     if (generation !== current) return;
     if (composer.value.trim() === text) composer.value = '';
+    mentionList().hidden = true; mentionPick = null;
     clearDraft();
     pending = null; pinned = true; clearReply();
     if (rangePaused) await latest(); else refreshSoon();
@@ -675,13 +734,53 @@ $('composer').addEventListener('submit',async e => {
 });
 $('emojiButton').addEventListener('click',() => { $('emojiPanel').hidden = !$('emojiPanel').hidden; });
 buildEmojiPanel();
+let mentionPick = null;
+function mentionList() {
+  let box = $('mentionList');
+  if (!box) {
+    box = el('ul','mention-list'); box.id = 'mentionList'; box.hidden = true; box.setAttribute('role','listbox');
+    $('composer').prepend(box);
+  }
+  return box;
+}
+function mentionState() {
+  const pos = composer.selectionStart ?? 0;
+  const match = /(^|[\s(])@([\p{L}\p{N}_.-]{0,24})$/u.exec(composer.value.slice(0,pos));
+  return match ? { start: pos - match[2].length - 1, term: match[2].toLowerCase() } : null;
+}
+function updateMentions() {
+  const box = mentionList();
+  const state = mentionState();
+  const people = state ? [...members.values()].filter(m => m.id !== me && m.username.toLowerCase().startsWith(state.term)).slice(0,5) : [];
+  if (!people.length) { box.hidden = true; mentionPick = null; return; }
+  mentionPick = { state, people };
+  box.replaceChildren(...people.map(person => {
+    const item = el('li');
+    const pick = el('button','mention-hit','@' + person.username); pick.type = 'button';
+    pick.addEventListener('mousedown',event => { event.preventDefault(); applyMention(person.username); });
+    item.append(pick); return item;
+  }));
+  box.hidden = false;
+}
+function applyMention(username) {
+  if (!mentionPick) return;
+  const { start } = mentionPick.state;
+  const pos = composer.selectionStart ?? composer.value.length;
+  composer.value = composer.value.slice(0,start) + '@' + username + ' ' + composer.value.slice(pos);
+  const caret = start + username.length + 2;
+  composer.selectionStart = composer.selectionEnd = caret;
+  mentionList().hidden = true; mentionPick = null; composer.focus(); saveDraft();
+}
 composer.addEventListener('input',() => {
   saveDraft();
+  updateMentions();
   const now = Date.now();
   if (composer.value && now - typingSent > 2800) { typingSent = now; sendPresence(true); }
   if (!composer.value && typingSent) { typingSent = 0; sendPresence(false); }
 });
 composer.addEventListener('keydown',e => {
+  if (mentionPick && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); applyMention(mentionPick.people[0].username); return; }
+  if (mentionPick && e.key === 'Escape') { mentionList().hidden = true; mentionPick = null; return; }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('composer').requestSubmit(); }
 });
 $('older').addEventListener('click',async () => {
@@ -720,9 +819,12 @@ $('jump').addEventListener('click',() => {
   else { historyPane.scrollTop = historyPane.scrollHeight; pinned = true; $('navigation').hidden = true; markVisibleRead(); }
 });
 historyPane.addEventListener('scroll',() => { pinned = nearEnd(); $('navigation').hidden = !rangePaused && pinned; requestAnimationFrame(markVisibleRead); },{passive:true});
-window.addEventListener('focus',() => { if (me) { markVisibleRead(); refreshSoon(); } });
+window.addEventListener('focus',() => { if (me) { markVisibleRead(); refreshSoon(); sendPresence(); } });
 window.addEventListener('online',refreshSoon);
-document.addEventListener('visibilitychange',() => { if (document.hidden) clearTimeout(timer); else if (me) { markVisibleRead(); refreshSoon(); } });
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) clearTimeout(timer);
+  else if (me) { markVisibleRead(); refreshSoon(); sendPresence(); }
+});
 $('backButton').addEventListener('click',() => document.body.classList.remove('rooming'));
 
 function memberRow(user) {
@@ -776,42 +878,69 @@ async function groupInfo() {
       dialog('Edit group',form);
     }));
   }
-  const inviteSection = el('section','info-section');
-  inviteSection.append(el('h3','','Invitation'));
-  const inviteLine = el('div','invite-line');
-  const inviteText = el('input'); inviteText.readOnly = true; inviteText.id='inviteLink'; inviteText.setAttribute('aria-label','Invitation link');
-  inviteText.value = groupInvite ? `${location.origin}/team-chat/#invite=${groupInvite}` : '';
-  inviteText.placeholder = 'Create a link to invite someone';
-  const copy = button('Copy link','subtle',async () => {
-    if (!groupInvite) return;
-    try { await navigator.clipboard.writeText(inviteText.value); $('status').textContent = 'Invitation link copied'; }
-    catch { inviteText.select(); $('status').textContent = 'Press Ctrl+C to copy the link.'; }
-  });
-  const create = button(groupInvite ? 'New link' : 'Create link','subtle',async () => {
-    try {
-      const result = await call('invite',{group:activeId,rotate:true});
-      groupInvite = result.invite;
-      inviteText.value = `${location.origin}/team-chat/#invite=${groupInvite}`;
-      $('status').textContent = 'New link created. Older links no longer work.';
-      copy.focus();
-    } catch (error) { $('status').textContent = error.message; }
-  });
-  inviteLine.append(inviteText,copy,create);
-  inviteSection.append(inviteLine,el('p','hint',groupInvite ? 'Anyone with this link can join this group.' : 'No link yet. Create one to invite someone new.'));
-  if (groupInvite && typeof qrcode === 'function') {
-    try {
-      const qr = qrcode(0,'M'); qr.addData(inviteText.value); qr.make();
-      const count = qr.getModuleCount(), size = 168, cell = size / count;
-      const canvas = el('canvas','qr'); canvas.width = size; canvas.height = size;
-      canvas.setAttribute('aria-label','Invitation QR code'); canvas.setAttribute('role','img');
-      const paint = canvas.getContext('2d');
-      paint.fillStyle = '#ffffff'; paint.fillRect(0,0,size,size);
-      paint.fillStyle = '#143644';
-      for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r,c)) paint.fillRect(Math.floor(c*cell),Math.floor(r*cell),Math.ceil(cell),Math.ceil(cell));
-      inviteSection.append(canvas,el('p','hint','Scan this with a phone camera to join.'));
-    } catch {}
+  // Only admins manage the invitation link, so only they see it.
+  if (canDo('invite')) {
+    const link = group.invite || {};
+    const inviteSection = el('section','info-section');
+    inviteSection.append(el('h3','','Invitation'));
+    const inviteLine = el('div','invite-line');
+    const inviteText = el('input'); inviteText.readOnly = true; inviteText.id='inviteLink'; inviteText.setAttribute('aria-label','Invitation link');
+    inviteText.value = groupInvite ? `${location.origin}/team-chat/#invite=${groupInvite}` : '';
+    inviteText.placeholder = 'Create a link to invite someone';
+    const status = el('p','hint');
+    const sayStatus = () => {
+      if (!groupInvite) { status.textContent = 'No link yet. Create one to invite someone new.'; return; }
+      const joins = link.maxUses ? `${link.uses || 0} of ${link.maxUses} joins used` : 'unlimited joins';
+      const expiry = link.expiresAt ? `expires ${day.format(new Date(link.expiresAt))}` : 'never expires';
+      status.textContent = `Anyone with this link can join this group · ${joins} · ${expiry}`;
+    };
+    sayStatus();
+    const expiry = el('select'); expiry.setAttribute('aria-label','Link expires');
+    for (const [value,text] of [[24,'In 24 hours'],[168,'In 7 days'],[720,'In 30 days'],[0,'Never']]) {
+      const option = el('option','',text); option.value = String(value); option.selected = value === 168; expiry.append(option);
+    }
+    const uses = el('select'); uses.setAttribute('aria-label','Joins allowed');
+    for (const [value,text] of [[5,'5 joins'],[25,'25 joins'],[100,'100 joins'],[0,'No limit']]) {
+      const option = el('option','',text); option.value = String(value); option.selected = value === 25; uses.append(option);
+    }
+    const copy = button('Copy link','subtle',async () => {
+      if (!groupInvite) return;
+      try { await navigator.clipboard.writeText(inviteText.value); toast('Invitation link copied'); }
+      catch { inviteText.select(); toast('Press Ctrl+C to copy the link.'); }
+    });
+    const create = button(groupInvite ? 'New link' : 'Create link','subtle',async () => {
+      if (groupInvite && !confirm('Replace the current link? Anyone who has not joined yet will need the new one.')) return;
+      create.disabled = true;
+      try {
+        const result = await call('invite',{group:activeId,rotate:true,expiresHours:Number(expiry.value),maxUses:Number(uses.value)});
+        groupInvite = result.invite;
+        link.expiresAt = result.expiresAt; link.maxUses = result.maxUses; link.uses = result.uses || 0;
+        inviteText.value = `${location.origin}/team-chat/#invite=${groupInvite}`;
+        sayStatus(); toast('New link created. Older links no longer work.'); copy.focus();
+      } catch (error) { toast(error.message); }
+      finally { create.disabled = false; }
+    });
+    inviteLine.append(inviteText,copy,create);
+    const choices = el('div','invite-limits');
+    const expiryRow = el('label','perm-row'); expiryRow.append(el('span','','Link expires'),expiry);
+    const usesRow = el('label','perm-row'); usesRow.append(el('span','','Joins allowed'),uses);
+    choices.append(expiryRow,usesRow);
+    inviteSection.append(inviteLine,status,choices);
+    if (groupInvite && typeof qrcode === 'function') {
+      try {
+        const qr = qrcode(0,'M'); qr.addData(inviteText.value); qr.make();
+        const count = qr.getModuleCount(), size = 168, cell = size / count;
+        const canvas = el('canvas','qr'); canvas.width = size; canvas.height = size;
+        canvas.setAttribute('aria-label','Invitation QR code'); canvas.setAttribute('role','img');
+        const paint = canvas.getContext('2d');
+        paint.fillStyle = '#ffffff'; paint.fillRect(0,0,size,size);
+        paint.fillStyle = '#143644';
+        for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r,c)) paint.fillRect(Math.floor(c*cell),Math.floor(r*cell),Math.ceil(cell),Math.ceil(cell));
+        inviteSection.append(canvas,el('p','hint','Scan this with a phone camera to join.'));
+      } catch {}
+    }
+    box.append(inviteSection);
   }
-  box.append(inviteSection);
 
   const notifySection = el('section','info-section');
   notifySection.append(el('h3','','Notifications'));
@@ -830,7 +959,8 @@ async function groupInfo() {
   if (canDo('manage_admins')) {
     const permSection = el('section','info-section');
     permSection.append(el('h3','','Who can'));
-    const rows = [['send','send messages'],['add','add people'],['edit_info','edit group info'],['remove','remove people'],['invite','manage the invite link']];
+    // Pinning and the invite link are always admin decisions, so they are not offered here.
+    const rows = [['send','send messages'],['add','add people'],['edit_info','edit group info'],['remove','remove people']];
     for (const [key,label] of rows) {
       const line = el('label','perm-row');
       line.append(el('span','',label));
@@ -869,6 +999,9 @@ async function groupInfo() {
         try { await call('remove',{group:activeId,member:user.id}); modal.close(); await openGroup(activeId); groupInfo(); }
         catch (error) { $('status').textContent = error.message; }
       },`Remove ${user.username}`));
+    }
+    if (user.id !== me && group.role === 'owner' && user.role !== 'owner') {
+      tools.append(button('Reset PIN','subtle',() => resetPinDialog(user),`Reset ${user.username}'s PIN`));
     }
     if (user.id !== me && group.role === 'owner') {
       tools.append(button('Make owner','subtle',async () => {
@@ -991,14 +1124,37 @@ $('newGroup').addEventListener('click',() => {
   box.append(el('label','field-label','Group name'),nameField,el('label','field-label','Description'),descField,feedback,row);
   dialog('New group',box); nameField.focus();
 });
+function resetPinDialog(user) {
+  const box = el('div');
+  box.append(el('p','secondary',`Set a temporary PIN for ${user.username}. They sign in with it, then change it from their profile.`));
+  const field = el('input'); field.type = 'text'; field.inputMode = 'numeric'; field.maxLength = 4;
+  field.setAttribute('aria-label','Temporary 4-digit PIN'); field.placeholder = '4 digits';
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const save = button('Set PIN','primary',async () => {
+    if (!/^[0-9]{4}$/.test(field.value)) { feedback.textContent = 'Enter four digits.'; return; }
+    save.disabled = true;
+    try {
+      await call('resetpin',{group:activeId,member:user.id,next:field.value});
+      modal.close(); toast(`PIN reset for ${user.username}. Tell them the temporary PIN.`);
+    } catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = false; }
+  });
+  row.append(save,button('Cancel','subtle',() => modal.close()));
+  box.append(field,feedback,row); dialog('Reset PIN',box); field.focus();
+}
 $('profileButton').addEventListener('click',profileDialog);
 function profileDialog() {
   const user = members.get(me) || profile;
   if (!user) return;
   const content = el('div'); const info = el('div','avatar-edit');
-  const words = el('div'); words.append(el('strong','',user.username),el('p','secondary','Your room profile')); info.append(avatar(user),words);
-  const label = el('label','','Choose a profile picture'); label.htmlFor = 'avatarInput';
-  const input = el('input'); input.type='file'; input.id='avatarInput'; input.accept='image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif';
+  const devices = profile?.devices;
+  const words = el('div');
+  words.append(el('strong','',user.username),
+    el('p','secondary',devices ? `Your room profile · signed in on ${devices} ${devices === 1 ? 'device' : 'devices'}` : 'Your room profile'));
+  info.append(avatar(user),words);
+  const label = el('label','file-button','Choose a profile picture'); label.htmlFor = 'avatarInput';
+  const input = el('input'); input.type='file'; input.id='avatarInput'; input.hidden = true; input.accept='image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif';
   const feedback = el('p','error'); feedback.setAttribute('role','status');
   const actions = el('div','dialog-actions');
   const change = async (file, remove) => {
@@ -1009,6 +1165,7 @@ function profileDialog() {
   };
   input.addEventListener('change',() => change(input.files[0],false));
   if (user.hasAvatar) actions.append(button('Remove picture','subtle',() => change(null,true)));
+  actions.append(button('Change PIN','subtle',() => pinDialog()));
   if ('Notification' in window && Notification.permission !== 'granted') {
     actions.append(button('Turn on notifications','subtle',async () => {
       try {
@@ -1017,11 +1174,43 @@ function profileDialog() {
       } catch { feedback.textContent = 'Notifications are not available here.'; }
     }));
   }
+  actions.append(button('Sign out of all devices','subtle',async () => {
+    try { await call('signout'); gate('Signed out everywhere. Open the current invitation link to return.'); }
+    catch(error) { feedback.textContent = error.message; }
+  }));
   actions.append(button('Sign out','subtle',async () => {
     try { await call('logout'); gate('Signed out. Open the current invitation link to return.'); }
     catch(error) { feedback.textContent = error.message; }
   }));
   content.append(info,label,input,feedback,actions); dialog('My profile',content);
+}
+function pinDialog() {
+  const box = el('div');
+  const make = (label, name) => {
+    const field = el('input'); field.type = 'password'; field.inputMode = 'numeric'; field.maxLength = 4;
+    field.setAttribute('aria-label', label); field.placeholder = '4 digits'; field.autocomplete = 'off';
+    box.append(el('label','field-label',label),field); return field;
+  };
+  const current = make('Current PIN');
+  const next = make('New PIN');
+  const again = make('Repeat new PIN');
+  const feedback = el('p','error'); feedback.setAttribute('role','status');
+  const row = el('div','dialog-actions');
+  const save = button('Change PIN','primary',async () => {
+    if (!/^[0-9]{4}$/.test(next.value)) { feedback.textContent = 'The new PIN must be four digits.'; return; }
+    if (next.value !== again.value) { feedback.textContent = 'The two new PINs do not match.'; return; }
+    if (next.value === current.value) { feedback.textContent = 'Choose a different PIN from your current one.'; return; }
+    save.disabled = true;
+    try {
+      await call('setpin',{current:current.value,next:next.value});
+      modal.close(); toast('PIN changed. Every other device was signed out.');
+    } catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = false; }
+  });
+  row.append(save,button('Cancel','subtle',() => modal.close()));
+  box.append(el('p','secondary','Your PIN is the only key to your profile. Changing it signs out your other devices.'),
+    feedback,row);
+  dialog('Change PIN',box); current.focus();
 }
 async function avatarData(file) {
   if (!file || file.size > 8*1024*1024 || !/^image\/(?:jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type)) throw new Error('Choose a photo under 8 MB.');
@@ -1055,36 +1244,71 @@ $('starredButton').addEventListener('click',async () => {
 });
 $('searchButton').addEventListener('click',() => {
   const bar = $('searchBar'); bar.hidden = !bar.hidden;
-  if (!bar.hidden) $('searchInput').focus(); else closeSearch();
+  if (searchFilters) searchFilters.row.hidden = bar.hidden;
+  if (!bar.hidden) { fillSearchMembers(); $('searchInput').focus(); } else closeSearch();
 });
 $('searchClose').addEventListener('click',closeSearch);
 function closeSearch() {
   $('searchBar').hidden = true; $('searchResults').hidden = true; $('searchResults').replaceChildren();
   $('searchInput').value = ''; searchTerm = '';
+  if (searchFilters) { searchFilters.row.hidden = true; searchFilters.who.value = ''; searchFilters.when.value = ''; }
+}
+let searchFilters = null;
+function searchFilterRow() {
+  if (searchFilters) return searchFilters;
+  const row = el('div','search-filters');
+  const who = el('select'); who.id = 'searchFrom'; who.setAttribute('aria-label','Only from');
+  const when = el('input'); when.type = 'date'; when.id = 'searchSince'; when.setAttribute('aria-label','From date');
+  const clear = button('Clear','subtle',() => {
+    who.value = ''; when.value = ''; runSearch($('searchInput').value.trim());
+  },'Clear search filters');
+  row.append(who,when,clear);
+  $('searchBar').after(row);
+  who.addEventListener('change',() => runSearch($('searchInput').value.trim()));
+  when.addEventListener('change',() => runSearch($('searchInput').value.trim()));
+  searchFilters = { row, who, when };
+  return searchFilters;
+}
+function fillSearchMembers() {
+  const { who } = searchFilterRow();
+  const chosen = who.value;
+  who.replaceChildren(el('option','','Anyone'));
+  who.firstChild.value = '';
+  for (const member of members.values()) {
+    const option = el('option','',member.username); option.value = String(member.id); who.append(option);
+  }
+  who.value = [...who.options].some(o => o.value === chosen) ? chosen : '';
+}
+async function runSearch(value) {
+  if (!value || value.length < 2) { $('searchResults').hidden = true; return; }
+  const params = new URLSearchParams({group:String(activeId),q:value});
+  const filters = searchFilters;
+  if (filters?.who.value) params.set('from',filters.who.value);
+  if (filters?.when.value) params.set('since',filters.when.value);
+  try {
+    const data = await call(null,null,params);
+    const box = el('ul','search-list');
+    if (!data.messages.length) box.append(el('li','secondary','No messages found.'));
+    for (const m of data.messages.slice().reverse()) {
+      const row = el('li');
+      const b = el('button','search-hit');
+      b.type = 'button';
+      const who = members.get(m.memberId)?.username || 'Member';
+      b.append(el('strong','',who),el('span','search-body',m.body || ''),el('span','search-time',shortTime(m.sentAt)));
+      b.setAttribute('aria-label',`Go to message from ${who}`);
+      b.addEventListener('click',() => jumpTo(m.id));
+      row.append(b); box.append(row);
+    }
+    $('searchResults').replaceChildren(box); $('searchResults').hidden = false;
+  } catch (error) { fail(error); }
 }
 $('searchInput').addEventListener('input',e => {
   const value = e.target.value.trim();
   clearTimeout(searchTimer);
   if (value.length < 2) { $('searchResults').hidden = true; return; }
-  searchTimer = setTimeout(async () => {
-    try {
-      const data = await call(null,null,new URLSearchParams({group:String(activeId),q:value}));
-      const box = el('ul','search-list');
-      if (!data.messages.length) box.append(el('li','secondary','No messages found.'));
-      for (const m of data.messages.slice().reverse()) {
-        const row = el('li');
-        const b = el('button','search-hit');
-        b.type = 'button';
-        const who = members.get(m.memberId)?.username || 'Member';
-        b.append(el('strong','',who),el('span','search-body',m.body || ''),el('span','search-time',shortTime(m.sentAt)));
-        b.setAttribute('aria-label',`Go to message from ${who}`);
-        b.addEventListener('click',() => jumpTo(m.id));
-        row.append(b); box.append(row);
-      }
-      $('searchResults').replaceChildren(box); $('searchResults').hidden = false;
-    } catch (error) { fail(error); }
-  },250);
+  searchTimer = setTimeout(() => runSearch(value),250);
 });
+$('searchInput').addEventListener('focus',() => { searchFilterRow(); fillSearchMembers(); });
 async function jumpTo(id) {
   try {
     const page = await call(null,null,new URLSearchParams({group:String(activeId),anchor:String(id)}));
@@ -1131,9 +1355,27 @@ async function compressPicture(file) {
     return { mime: 'image/jpeg', data: dataUrl.split(',')[1], name: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg' };
   } finally { image.close(); }
 }
+function attachWithProgress(payload) {
+  return new Promise((resolve,reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST',api);
+    request.setRequestHeader('Content-Type','application/json');
+    request.upload.addEventListener('progress',event => {
+      if (event.lengthComputable) $('status').textContent = `Uploading… ${Math.round(event.loaded / event.total * 100)}%`;
+    });
+    request.addEventListener('load',() => {
+      let value = {};
+      try { value = JSON.parse(request.responseText); } catch {}
+      if (request.status >= 200 && request.status < 300) resolve(value);
+      else reject(Object.assign(new Error(value.error || 'Unable to reach the room.'),{status:request.status}));
+    });
+    request.addEventListener('error',() => reject(new Error('Offline. Reconnecting…')));
+    request.send(JSON.stringify({action:'attach',...payload}));
+  });
+}
 async function uploadFile(file) {
   if (!file || !group) return;
-  $('status').textContent = 'Uploading…';
+  $('status').textContent = 'Preparing the file…';
   try {
     let payload;
     if (/^image\//.test(file.type)) payload = await compressPicture(file);
@@ -1141,41 +1383,86 @@ async function uploadFile(file) {
       if (file.size > 3 * 1024 * 1024) throw new Error(`Files up to 3 MB. This one is ${sizeText(file.size)}.`);
       payload = { mime: file.type || 'application/octet-stream', data: await base64FromBlob(file), name: file.name };
     }
-    await call('attach',{group:activeId,...payload,clientId:crypto.randomUUID(),...(replyTarget ? {replyTo:replyTarget.id} : {})});
+    $('status').textContent = 'Uploading…';
+    await attachWithProgress({group:activeId,...payload,clientId:crypto.randomUUID(),...(replyTarget ? {replyTo:replyTarget.id} : {})});
     clearReply(); $('status').textContent = ''; pinned = true;
     if (rangePaused) await latest(); else refreshSoon();
   } catch (error) { $('status').textContent = error.message; }
 }
 $('attachButton').addEventListener('click',() => $('fileInput').click());
-$('fileInput').addEventListener('change',async e => { const file = e.target.files[0]; e.target.value = ''; await uploadFile(file); });
-let recorder = null, recorded = [], recordStart = 0;
-$('voiceButton').addEventListener('click',async () => {
-  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+const chatPane = $('chatPane');
+for (const type of ['dragenter','dragover']) chatPane.addEventListener(type,event => {
+  if (!group || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
+  event.preventDefault(); chatPane.classList.add('dropping');
+});
+chatPane.addEventListener('dragleave',event => { if (!chatPane.contains(event.relatedTarget)) chatPane.classList.remove('dropping'); });
+chatPane.addEventListener('drop',event => {
   if (!group) return;
+  event.preventDefault(); chatPane.classList.remove('dropping');
+  const file = event.dataTransfer?.files?.[0];
+  if (file) uploadFile(file);
+});
+$('fileInput').addEventListener('change',async e => { const file = e.target.files[0]; e.target.value = ''; await uploadFile(file); });
+let recorder = null, recorded = [], recordStart = 0, recordTicker = 0, recordDiscard = false;
+const recordBar = el('div','recording'); recordBar.hidden = true;
+const recordTime = el('span','record-time','0:00');
+const recordCancel = button('Cancel','subtle',() => stopRecording(true));
+const recordSend = button('Send','primary',() => stopRecording(false));
+recordBar.append(el('span','record-dot'),recordTime,recordCancel,recordSend);
+$('composer').before(recordBar);
+function clockText(ms) { const total = Math.floor(ms / 1000); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2,'0')}`; }
+function stopRecording(discard) {
+  recordDiscard = discard;
+  if (recorder && recorder.state === 'recording') recorder.stop();
+  else { recordBar.hidden = true; clearInterval(recordTicker); }
+}
+$('voiceButton').addEventListener('click',async () => {
+  if (recorder && recorder.state === 'recording') { stopRecording(false); return; }
+  if (!group) return;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch (error) {
+    const denied = error && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
+    toast(denied ? 'Microphone blocked. Allow it in your browser settings, then try again.' : 'No microphone was found on this device.');
+    return;
+  }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
     recorder = new MediaRecorder(stream);
-    recorded = []; recordStart = Date.now();
+    recorded = []; recordStart = Date.now(); recordDiscard = false;
+    recordBar.hidden = false; recordTime.textContent = '0:00';
+    clearInterval(recordTicker);
+    recordTicker = setInterval(() => {
+      const spent = Date.now() - recordStart;
+      recordTime.textContent = clockText(spent);
+      if (spent > 10 * 60 * 1000) stopRecording(false);
+    },500);
     recorder.addEventListener('dataavailable',e => { if (e.data.size) recorded.push(e.data); });
     recorder.addEventListener('stop',async () => {
       stream.getTracks().forEach(t => t.stop());
-      $('voiceButton').classList.remove('recording');
+      clearInterval(recordTicker);
+      recordBar.hidden = true;
       const blob = new Blob(recorded,{type:recorder.mimeType || 'audio/webm'});
-      recorder = null;
-      if (blob.size < 800) { $('status').textContent = 'That recording was too short.'; return; }
-      if (blob.size > 3 * 1024 * 1024) { $('status').textContent = 'That recording is too long. Keep it under 3 MB.'; return; }
+      const spent = Date.now() - recordStart;
+      recorder = null; recorded = [];
+      if (recordDiscard) { recordDiscard = false; return; }
+      if (blob.size < 800) { toast('That recording was too short.'); return; }
+      if (blob.size > 3 * 1024 * 1024) { toast('That recording is too long. Keep it under 3 MB.'); return; }
       $('status').textContent = 'Sending voice note…';
       try {
         await call('attach',{group:activeId,name:'Voice note.webm',mime:'audio/webm',data:await base64FromBlob(blob),
-          duration:Date.now()-recordStart,clientId:crypto.randomUUID()});
+          duration:spent,clientId:crypto.randomUUID()});
         $('status').textContent = ''; pinned = true;
         if (rangePaused) await latest(); else refreshSoon();
       } catch (error) { $('status').textContent = error.message; }
     });
     recorder.start();
     $('voiceButton').classList.add('recording');
-    $('status').textContent = 'Recording… tap the microphone to send.';
-  } catch { $('status').textContent = 'The microphone is not available here.'; }
+    $('status').textContent = 'Recording… tap Send when you are done.';
+  } catch {
+    stream.getTracks().forEach(track => track.stop());
+    recordBar.hidden = true; clearInterval(recordTicker);
+    toast('Recording is not available in this browser.');
+  }
 });
 (async () => {
   try {
