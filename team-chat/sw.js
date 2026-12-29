@@ -33,3 +33,25 @@ self.addEventListener('fetch', event => {
     })));
   }
 });
+
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch {}
+  event.waitUntil(self.registration.showNotification(data.title || 'Team Room', {
+    body: data.body || 'New message',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: `team-room-${data.group || 0}`,
+    data: { url: data.url || '/team-chat/' }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = event.notification.data?.url || '/team-chat/';
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) { if (client.url.includes('/team-chat')) { await client.focus(); return; } }
+    await self.clients.openWindow(url);
+  })());
+});

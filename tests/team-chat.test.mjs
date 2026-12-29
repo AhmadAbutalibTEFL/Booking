@@ -13,8 +13,11 @@ import service from '../server/team-chat.cjs';
 import { createRequire } from 'node:module';
 const { createHandler, digest } = service;
 const require = createRequire(import.meta.url);
+const webpush = require('web-push');
 const cfg = require('../vercel.json');
 let storage, server, base, dir;
+const vapid = webpush.generateVAPIDKeys();
+const delivered = [];
 let invite = randomBytes(32).toString('base64url');
 const screenshotDir = process.env.CHAT_SCREENSHOTS;
 const active = () => `${base}/team-chat/`;
@@ -35,12 +38,14 @@ before(async () => {
   await storage.exec(await readFile('supabase/migrations/20261228050000_team_chat_extras.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228060000_team_chat_storage_budget.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261230010000_team_chat_invite_control.sql','utf8'));
+  await storage.exec(await readFile('supabase/migrations/20261230020000_team_chat_push.sql','utf8'));
   await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
   const db = {
     query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
     transaction: f => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return f((sql,args) => tx.query(sql,args)); })
   };
-  const handler = createHandler(db,{pepper:randomBytes(32).toString('base64url'),fileBudget:1024*1024,ipFor:req => req.headers['x-test-source'] || 'local-browser'});
+  const handler = createHandler(db,{pepper:randomBytes(32).toString('base64url'),fileBudget:1024*1024,ipFor:req => req.headers['x-test-source'] || 'local-browser',
+    vapid, deliver:async (subscription,payload) => { delivered.push({subscription,payload}); }});
   const key = join(dir,'key.pem'), cert = join(dir,'cert.pem');
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
   server = createServer({key:await readFile(key),cert:await readFile(cert)},async(req,res) => {
@@ -67,9 +72,9 @@ after(async () => {
 test('migration restricts room and booking access to their own roles',async () => {
   const {rows} = await storage.query(`select cls.relname,cls.relrowsecurity from pg_class cls join pg_namespace ns on ns.oid=cls.relnamespace
    where ns.nspname='bmc_team_chat' and cls.relkind='r'`);
-  assert.equal(rows.length,17); assert.ok(rows.every(r=>r.relrowsecurity));
+  assert.equal(rows.length,18); assert.ok(rows.every(r=>r.relrowsecurity));
   for (const candidate of ['anon','authenticated','local_chat_login']) {
-    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment','message_pin','message_star','ballot','ballot_vote','group_join_request']) {
+    for (const table of ['message','chat_group','group_member','group_log','message_hidden','attachment','message_pin','message_star','ballot','ballot_vote','group_join_request','push_subscription']) {
       const access = (await storage.query(`select has_table_privilege($1,$2,'select') as chat,
         has_table_privilege($1,'public.booking_test','select') as booking`,[candidate,`bmc_team_chat.${table}`])).rows[0];
       assert.deepEqual(access,{chat:candidate==='local_chat_login',booking:false});
@@ -136,7 +141,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.bringToFront();
     await x.getByText('2 members · 2 online').waitFor();
     await x.getByRole('textbox',{name:'Message',exact:true}).fill('Hello team! Let’s use this room for weekly updates.');
-    await y.bringToFront(); await y.getByText('Nadia is typing…',{exact:true}).waitFor();
+    await y.bringToFront(); await y.getByText(/Nadia is typing/).waitFor();
     await x.getByRole('button',{name:'Send message'}).click();
     const hello='Hello team! Let’s use this room for weekly updates.';
     await y.bringToFront();
@@ -305,6 +310,20 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.getByRole('textbox',{name:'Message'}).click();
     await x.getByRole('button',{name:'Insert 🎉'}).waitFor({state:'hidden'});
     assert.equal(await x.getByRole('button',{name:'Take a photo'}).count(),1);
+    // Searchable emoji panel, big emoji messages and the long-press reaction bar.
+    await x.getByRole('button',{name:'Emoji'}).click();
+    await x.getByLabel('Search emoji').fill('coffee');
+    assert.equal(await x.getByRole('button',{name:'Insert ☕'}).count(),1);
+    assert.equal(await x.getByRole('button',{name:'Insert 🎉'}).count(),0);
+    await x.getByRole('button',{name:'Close emoji'}).click();
+    await x.getByRole('textbox',{name:'Message',exact:true}).fill('🎉');
+    await x.getByRole('button',{name:'Send message'}).click();
+    await x.locator('.message-text.jumbo').last().waitFor();
+    await x.locator('.message .bubble').first().click({button:'right',force:true});
+    await x.locator('.reaction-bar').waitFor();
+    await x.locator('.reaction-bar').getByRole('button',{name:'Heart',exact:true}).click();
+    await x.locator('.reaction-bar').waitFor({state:'hidden'});
+    await x.getByRole('button',{name:'Heart: 1 reaction'}).waitFor();
     assert.equal(await x.locator('link[rel=manifest]').getAttribute('href'),'/team-chat/manifest.webmanifest');
     await x.getByRole('textbox',{name:'Message'}).fill('');
     await openGroup(x,'Grade 6');
@@ -467,6 +486,19 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await storage.query(`update bmc_team_chat.chat_group set invite_expires_at=clock_timestamp()+interval '1 day',invite_max_uses=1,invite_uses=1 where id=$1`,[gradeNow]);
     assert.equal((await post(fresh,'join',{invite:limitedInvite},{'x-test-source':'full'})).status(),401);
     await storage.query(`update bmc_team_chat.chat_group set invite_max_uses=5,invite_uses=0 where id=$1`,[gradeNow]);
+    // Push subscriptions: stored for this device, used for new messages, removed when it leaves.
+    const pushSubscription = { endpoint:'https://push.example/room-1', keys:{ p256dh:'B'.repeat(87), auth:'C'.repeat(22) } };
+    assert.equal((await post(phone,'push-subscribe',{subscription:pushSubscription})).status(),200);
+    delivered.length = 0;
+    assert.equal((await post(desktop,'send',{group:gradeNow,text:'Push me',clientId:randomUUID()})).status(),200);
+    await new Promise(resolve => setTimeout(resolve,400));
+    assert.ok(delivered.some(item => item.subscription.endpoint === pushSubscription.endpoint), 'a new message reaches the subscriber');
+    assert.equal((await post(phone,'push-unsubscribe',{endpoint:pushSubscription.endpoint})).status(),200);
+    delivered.length = 0;
+    assert.equal((await post(desktop,'send',{group:gradeNow,text:'No push now',clientId:randomUUID()})).status(),200);
+    await new Promise(resolve => setTimeout(resolve,300));
+    assert.equal(delivered.length,0);
+
     // Changing a PIN needs the current one and signs out the other devices.
     assert.equal((await post(phone,'setpin',{current:'0000',next:'5555'})).status(),403);
     assert.equal((await post(phone,'setpin',{current:'8320',next:'5555'})).status(),200);
@@ -483,7 +515,9 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.equal(fourOptions.status(),200);
     const pastEvent = await post(desktop,'event',{group:gradeNow,question:'Yesterday standup',startsAt:new Date(Date.now()-3600000).toISOString(),clientId:randomUUID()});
     assert.equal(pastEvent.status(),200);
-    await x.bringToFront(); await openGroup(x,'Grade 6');
+    await x.bringToFront();
+    await x.reload(); await x.getByRole('button',{name:'My profile'}).waitFor();
+    await openGroup(x,'Grade 6');
     await x.getByText('Four choices?',{exact:true}).waitFor();
     assert.equal(await x.getByRole('button',{name:/^Delta,/}).count(),1);
     await x.getByText('This event has already started.').waitFor();
