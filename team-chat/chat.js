@@ -18,6 +18,17 @@ const modal = $('dialog');
 const toastNode = el('div','toast');
 toastNode.id = 'toast'; toastNode.setAttribute('role','status'); toastNode.setAttribute('aria-live','polite'); toastNode.hidden = true;
 document.body.append(toastNode);
+let installPrompt = null;
+let installWanted = false;
+window.addEventListener('beforeinstallprompt',event => {
+  event.preventDefault();
+  installPrompt = event;
+  installWanted = true;
+  const button = document.getElementById('installButton');
+  if (button) button.hidden = false;
+  const banner = document.getElementById('installBar');
+  if (banner) banner.hidden = localStorage.getItem('bmc.install.dismissed') === '1';
+});
 let invite = /^#invite=([\w-]{43})$/.exec(location.hash)?.[1] || '';
 if (location.hash) history.replaceState(null,'',location.pathname);
 let mode = 'register', me = 0, profile = null, groups = [], group = null;
@@ -437,6 +448,63 @@ function ballotNode(message) {
   return box;
 }
 function fileUrl(file) { return `${api}?file=${file.id}`; }
+function openPicture(file) {
+  document.querySelector('.lightbox')?.remove();
+  const box = el('div','lightbox');
+  box.setAttribute('role','dialog'); box.setAttribute('aria-label',file.name);
+  const image = el('img','lightbox-image'); image.src = fileUrl(file); image.alt = file.name;
+  const close = button('×','lightbox-close',() => closePicture(),'Close picture');
+  const link = el('a','lightbox-download','Download'); link.href = fileUrl(file); link.download = file.name;
+  box.append(image,close,link);
+  box.addEventListener('click',event => { if (event.target === box) closePicture(); });
+  let startY = 0, moved = 0;
+  box.addEventListener('touchstart',event => { startY = event.touches[0].clientY; moved = 0; },{passive:true});
+  box.addEventListener('touchmove',event => {
+    const dy = event.touches[0].clientY - startY;
+    if (dy <= 0) return;
+    moved = dy;
+    image.style.transform = `translateY(${Math.min(dy,320)}px) scale(${1 - Math.min(dy / 900,0.18)})`;
+  },{passive:true});
+  box.addEventListener('touchend',() => {
+    if (moved > 90) closePicture();
+    else image.style.transform = '';
+  });
+  document.body.append(box);
+  requestAnimationFrame(() => box.classList.add('open'));
+}
+function closePicture() {
+  const box = document.querySelector('.lightbox');
+  if (box) box.remove();
+}
+document.addEventListener('keydown',event => { if (event.key === 'Escape') closePicture(); });
+function voiceNode(file) {
+  const wrap = el('div','voice');
+  const audio = el('audio'); audio.preload = 'metadata'; audio.src = fileUrl(file);
+  const play = button('▶','voice-play',() => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); },'Play voice note');
+  const bars = el('div','voice-bars');
+  const total = Math.max(1,Math.round((file.duration || 0) / 1000));
+  const count = 26;
+  const heights = Array.from({length:count},(_,index) => 30 + Math.round(60 * Math.abs(Math.sin((index + 1) * (total % 7 + 1) * 0.7))));
+  heights.forEach(height => { const bar = el('span','voice-bar'); bar.style.height = `${height}%`; bars.append(bar); });
+  const time = el('span','voice-time',clockText(file.duration || 0));
+  const progress = el('span','voice-progress');
+  bars.append(progress);
+  bars.addEventListener('click',event => {
+    const rect = bars.getBoundingClientRect();
+    const share = Math.min(Math.max((event.clientX - rect.left) / rect.width,0),1);
+    if (Number.isFinite(audio.duration)) audio.currentTime = share * audio.duration;
+  });
+  audio.addEventListener('play',() => { play.textContent = '❚❚'; play.setAttribute('aria-label','Pause voice note'); });
+  audio.addEventListener('pause',() => { play.textContent = '▶'; play.setAttribute('aria-label','Play voice note'); });
+  audio.addEventListener('timeupdate',() => {
+    const share = audio.duration ? audio.currentTime / audio.duration : 0;
+    progress.style.width = `${Math.round(share * 100)}%`;
+    time.textContent = clockText((audio.duration ? audio.currentTime : 0) * 1000);
+  });
+  audio.addEventListener('ended',() => { progress.style.width = '0%'; time.textContent = clockText(file.duration || 0); });
+  wrap.append(play,bars,time,audio);
+  return wrap;
+}
 function sizeText(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024*1024) return `${Math.round(bytes/1024)} KB`;
@@ -456,13 +524,7 @@ function fileNode(message) {
     img.width = file.width || 320; img.height = file.height || 240;
     img.src = fileUrl(file);
     button.append(img);
-    button.addEventListener('click',() => {
-      const box = el('div','viewer');
-      const big = el('img','viewer-image'); big.src = fileUrl(file); big.alt = file.name;
-      const link = el('a','subtle','Download'); link.href = fileUrl(file); link.download = file.name;
-      box.append(big,link);
-      dialog(file.name,box);
-    });
+    button.addEventListener('click',() => openPicture(file));
     return button;
   }
   if (/^video\//.test(file.mime)) {
@@ -471,13 +533,7 @@ function fileNode(message) {
     video.setAttribute('aria-label', file.name);
     return video;
   }
-  if (/^audio\//.test(file.mime)) {
-    const wrap = el('div','voice-note');
-    const audio = el('audio'); audio.controls = true; audio.preload = 'metadata'; audio.src = fileUrl(file);
-    wrap.append(audio);
-    if (file.duration) wrap.append(el('span','secondary',`${Math.round(file.duration/1000)}s`));
-    return wrap;
-  }
+  if (/^audio\//.test(file.mime)) return voiceNode(file);
   const card = el('a','file-card'); card.href = fileUrl(file); card.download = file.name;
   card.append(el('span','file-name',file.name),el('span','file-size',sizeText(file.size)));
   return card;
@@ -495,6 +551,7 @@ function openReactionBar(message, anchor) {
     bar.append(pick);
   }
   bar.append(button('⋯','reaction-choice more',() => { closeReactionBar(); actionsDialog(message); },'More actions'));
+  bar.style.visibility = 'hidden';
   document.body.append(bar);
   const rect = anchor.getBoundingClientRect();
   const width = bar.offsetWidth || 280, height = bar.offsetHeight || 48;
@@ -502,6 +559,7 @@ function openReactionBar(message, anchor) {
   const top = rect.top - height - 10 < 8 ? Math.min(rect.bottom + 10, window.innerHeight - height - 8) : rect.top - height - 10;
   bar.style.left = `${Math.round(left)}px`;
   bar.style.top = `${Math.round(top)}px`;
+  bar.style.visibility = 'visible';
   reactionBar = bar; reactionOpenedAt = Date.now();
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch {} }
 }
@@ -584,6 +642,7 @@ $('moreButton').addEventListener('click',() => {
   box.append(button('Take a photo','action',() => { modal.close(); cameraInput.click(); }));
   box.append(button('Send a photo or file','action',() => { modal.close(); $('fileInput').click(); }));
   box.append(button('Emoji','action',() => { modal.close(); $('emojiPanel').hidden = false; $('emojiButton').setAttribute('aria-expanded','true'); composer.focus(); }));
+  box.append(button('Install the app','action',() => { modal.close(); installApp(); }));
   box.append(el('p','hint','Photos, PDF, Word, Excel, PowerPoint and text files up to 3 MB. Drag a file onto the chat to send it.'));
   dialog('More',box);
 });
@@ -695,7 +754,7 @@ function visibleNodes() {
   return [...messageList.querySelectorAll('[data-message]')].filter(n => { const r=n.getBoundingClientRect(); return r.top < rect.bottom && r.bottom > rect.top; });
 }
 function render({scroll = false, center = 0} = {}) {
-  membersView(); groupsView(); notifyBar();
+  membersView(); groupsView(); notifyBar(); installBar();
   const hasGroup = Boolean(group);
   $('chatPane').classList.toggle('empty-chat',!hasGroup);
   $('noGroup').hidden = hasGroup;
@@ -1620,7 +1679,9 @@ const recordBar = el('div','recording'); recordBar.hidden = true;
 const recordTime = el('span','record-time','0:00');
 const recordCancel = button('Cancel','subtle',() => stopRecording(true));
 const recordSend = button('Send','primary',() => stopRecording(false));
-recordBar.append(el('span','record-dot'),recordTime,recordCancel,recordSend);
+const recordWave = el('span','record-wave');
+for (let i = 0; i < 5; i++) recordWave.append(el('i'));
+recordBar.append(el('span','record-dot'),recordWave,recordTime,recordCancel,recordSend);
 $('composer').before(recordBar);
 function clockText(ms) { const total = Math.floor(ms / 1000); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2,'0')}`; }
 function stopRecording(discard) {
@@ -1653,6 +1714,7 @@ $('voiceButton').addEventListener('click',async () => {
       stream.getTracks().forEach(t => t.stop());
       clearInterval(recordTicker);
       recordBar.hidden = true;
+      $('voiceButton').classList.remove('recording');
       const blob = new Blob(recorded,{type:recorder.mimeType || 'audio/webm'});
       const spent = Date.now() - recordStart;
       recorder = null; recorded = [];
@@ -1673,15 +1735,17 @@ $('voiceButton').addEventListener('click',async () => {
   } catch {
     stream.getTracks().forEach(track => track.stop());
     recordBar.hidden = true; clearInterval(recordTicker);
+    $('voiceButton').classList.remove('recording');
     toast('Recording is not available in this browser.');
   }
 });
-let installPrompt = null;
-const installButton = button('Install app','subtle',async () => {
+async function installApp() {
   if (installPrompt) {
     installPrompt.prompt();
     try { await installPrompt.userChoice; } catch {}
-    installPrompt = null; installButton.hidden = true;
+    installPrompt = null;
+    const button = $('installButton'); if (button) button.hidden = true;
+    const banner = $('installBar'); if (banner) banner.hidden = true;
     return;
   }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -1689,17 +1753,32 @@ const installButton = button('Install app','subtle',async () => {
     const box = el('div');
     box.append(el('p','secondary', ios
       ? 'In Safari, tap the Share button, then "Add to Home Screen". The room then opens like an app.'
-      : 'In your browser menu, choose "Install app" or "Add to Home screen". The room then opens like an app.'));
+      : 'Open the browser menu (⋮) and choose "Install app" or "Add to Home screen". If you do not see it, the app may already be installed, or the page needs one more visit before the browser offers it.'));
     box.append(button('Close','subtle',() => modal.close()));
     return box;
   })());
-},'Install the Team Room');
-installButton.id = 'installButton'; installButton.hidden = true;
+}
+const installButton = button('Install app','subtle',installApp,'Install the Team Room');
+installButton.id = 'installButton'; installButton.hidden = !installPrompt;
 $('sidebar').querySelector('.side-foot').append(installButton);
-window.addEventListener('beforeinstallprompt',event => {
-  event.preventDefault(); installPrompt = event; installButton.hidden = false;
+window.addEventListener('appinstalled',() => {
+  installButton.hidden = true; installPrompt = null; installWanted = false;
+  const banner = $('installBar'); if (banner) banner.hidden = true;
+  toast('Team Room installed. Open it from your home screen.');
 });
-window.addEventListener('appinstalled',() => { installButton.hidden = true; installPrompt = null; });
+function installBar() {
+  let bar = $('installBar');
+  if (!bar) {
+    bar = el('div','notify-bar install-bar'); bar.id = 'installBar';
+    const label = el('span','','Install Team Room for one-tap access');
+    const go = button('Install','subtle',() => installApp(),'Install the Team Room');
+    const later = button('×','icon-button',() => { bar.hidden = true; try { localStorage.setItem('bmc.install.dismissed','1'); } catch {} },'Not now');
+    bar.append(label,go,later);
+    $('chatPane').insertBefore(bar,$('history'));
+  }
+  bar.hidden = !installWanted || localStorage.getItem('bmc.install.dismissed') === '1' || !group;
+  return bar;
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/team-chat/sw.js').catch(() => {});
 (async () => {
   try {
