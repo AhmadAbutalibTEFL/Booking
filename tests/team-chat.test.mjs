@@ -469,8 +469,10 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.ok(teamRoom.unread >= 50, `unread badge should count the fixtures, got ${teamRoom.unread}`);
     await z.reload();
     await z.getByLabel('Open Team Room, ' + teamRoom.unread + ' unread').waitFor();
-    await z.getByRole('button',{name:'My profile'}).click(); await z.getByRole('button',{name:'Sign out',exact:true}).click();
-    await z.getByText('Signed out. Open the current invitation link to return.').waitFor();
+    await z.getByRole('button',{name:'My profile'}).click();
+    z.on('dialog',dialog => dialog.accept());
+    await z.getByRole('button',{name:'Sign out',exact:true}).click();
+    await z.getByText('Signed out. Come back with your username and PIN.').waitFor();
     assert.equal((await get(fresh)).status(),401);
 
     // ---- Admin-only pinning and invitations, PIN change and reset ----
@@ -560,12 +562,23 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.locator('#toast').filter({hasText:/Starred\. Open Search|Star removed/}).waitFor();
 
     // Rate limits and invite rotation, last because rotation ends every session.
-    for (let i=0;i<5;i++) assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':`test-${i}`})).status(),401);
+    const tries = [];
+    for (let i=0;i<5;i++) {
+      const answer = await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':`test-${i}`});
+      tries.push({status:answer.status(),body:await answer.text()});
+    }
+    assert.deepEqual(tries.map(t => t.status),[401,401,401,401,401]);
+    assert.match(tries[2].body,/tries left before a one-hour pause/);
+    assert.match(tries[3].body,/1 try left before a one-hour pause/);
+    assert.match(tries[4].body,/No tries left/);
     assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':'test-other'})).status(),429);
     const old = invite; invite = randomBytes(32).toString('base64url');
     await storage.query(`update bmc_team_chat.room set generation=generation+1,invite_digest=$1`,[digest(invite)]);
     assert.equal((await get(phone)).status(),401); assert.equal((await get(desktop,'?avatar=1')).status(),401);
-    assert.equal((await post(fresh,'login',{invite:old,username:'Nadia',pin:'0164'})).status(),401);
+    // A rotated link cannot create profiles, but a member can still come back with their name and PIN.
+    assert.equal((await post(fresh,'register',{invite:old,username:'Newbie',pin:'1234'})).status(),401);
+    assert.equal((await post(fresh,'login',{invite:old,username:'Nadia',pin:'0164'})).status(),200);
+    assert.equal((await post(fresh,'login',{username:'Nadia',pin:'0164'},{'x-test-source':'returning'})).status(),200);
     const home = await desktop.request.get(`${base}/`);
     assert.equal(home.status(),200); assert.match(await home.text(),/BookMyClass/); assert.ok(!home.headers()['content-security-policy']);
     assert.deepEqual(issues,[]);
