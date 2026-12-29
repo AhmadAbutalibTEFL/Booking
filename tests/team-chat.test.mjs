@@ -146,13 +146,18 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     const hello='Hello team! Let’s use this room for weekly updates.';
     await y.bringToFront();
     await msg(y,hello).waitFor();
-    await y.getByRole('button',{name:'React to message'}).click();
-    await y.getByRole('button',{name:'Thumbs up',exact:true}).click();
+    // On a phone the quick reactions come from a long press (right-click in the test browser).
+    const longPress = async (page,text) => {
+      await page.getByRole('list',{name:'Messages'}).getByText(text,{exact:true}).click({button:'right',force:true});
+      await page.locator('.reaction-bar').waitFor();
+    };
+    await longPress(y,hello);
+    await y.locator('.reaction-bar').getByRole('button',{name:'Thumbs up',exact:true}).click();
     await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).waitFor();
     await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).click();
     await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).waitFor({state:'hidden'});
-    await y.getByRole('button',{name:'React to message'}).click();
-    await y.getByRole('button',{name:'Thumbs up',exact:true}).click();
+    await longPress(y,hello);
+    await y.locator('.reaction-bar').getByRole('button',{name:'Thumbs up',exact:true}).click();
     await x.bringToFront();
     await x.getByRole('button',{name:'✓✓ Seen by 1'}).waitFor();
     await x.getByRole('button',{name:'✓✓ Seen by 1'}).click();
@@ -181,8 +186,27 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.locator('.msg-image').first().waitFor();
     await x.setInputFiles('#fileInput',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Agenda for Monday')});
     await x.locator('.file-card').first().waitFor();
+    await x.setInputFiles('#fileInput',{name:'note.webm',mimeType:'audio/webm',buffer:Buffer.alloc(2400,9)});
+    await x.locator('.voice').first().waitFor();
+    assert.equal(await x.locator('.voice audio').count(),1);
     await y.bringToFront();
     await y.locator('.msg-image').first().waitFor();
+    if (screenshotDir) {
+      await mkdir(screenshotDir,{recursive:true});
+      await y.locator('.msg-image').first().click();
+      await y.locator('.lightbox').waitFor();
+      await y.waitForTimeout(350);
+      const fit = await y.evaluate(() => {
+        const box = document.querySelector('.lightbox').getBoundingClientRect();
+        const image = document.querySelector('.lightbox-image').getBoundingClientRect();
+        return { box, image };
+      });
+      assert.equal(Math.round(fit.box.width),390);
+      assert.ok(fit.image.width <= 390 && fit.image.height <= fit.box.height, 'the picture fits the screen');
+      await y.screenshot({path:join(screenshotDir,'Team Room - picture.png')});
+      await y.getByRole('button',{name:'Close picture'}).click();
+      await y.locator('.lightbox').waitFor({state:'detached'});
+    }
     await y.locator('.file-card').first().waitFor();
     const imageSrc = await y.locator('.msg-image').first().getAttribute('src');
     const served = await get(phone,imageSrc.replace('/api/team-chat',''));
@@ -464,7 +488,9 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.equal(await y.getByLabel('Invitation link').count(),0);
     assert.equal(await y.getByLabel('Link expires').count(),0);
     await y.getByRole('button',{name:'Close'}).click();
-    await y.getByRole('button',{name:/^Actions for message from/}).first().click();
+    await y.locator('.message .bubble').first().click({button:'right',force:true});
+    await y.locator('.reaction-bar').waitFor();
+    await y.locator('.reaction-bar').getByRole('button',{name:'More actions'}).click();
     assert.equal(await y.getByRole('button',{name:'Pin message'}).count(),0);
     await y.getByRole('button',{name:'Close'}).click();
     assert.equal((await post(phone,'pin',{message:1,on:true})).status(),403);
