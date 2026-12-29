@@ -5,7 +5,12 @@ const choices = [['👍','Thumbs up'],['❤️','Heart'],['😂','Laugh'],['🎉
 const stamp = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',hour12:true});
 const day = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'});
 const full = new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
-const zone = new Intl.DateTimeFormat(undefined,{timeZoneName:'short'});
+const zone = new Intl.DateTimeFormat('en-US',{timeZoneName:'short'});
+// Some browsers return "12/31/2026, GMT+3" for a zone-only format, so take just the zone name.
+function zoneName(value) {
+  const part = zone.formatToParts(new Date(value)).find(entry => entry.type === 'timeZoneName');
+  return part ? part.value : '';
+}
 const historyPane = $('history');
 const messageList = $('messages');
 const composer = $('text');
@@ -303,12 +308,31 @@ const emojiSet = ['😀','😃','😄','😁','😆','😂','🙂','😉','😊'
   '❤️','🧡','💛','💚','💙','💜','🔥','✨','🎉','🎊','🥳','💯','⭐','✅','❌','⚠️','📌','📚','📝','⏰','💡','☕','🍵','🎯','💬','📎','📷','🎵','🏫','🌙'];
 function buildEmojiPanel() {
   const panel = $('emojiPanel');
+  const head = el('div','emoji-head');
+  head.append(el('span','emoji-title','Emoji'));
+  head.append(button('×','icon-button',() => closeEmoji(),'Close emoji'));
+  const grid = el('div','emoji-grid');
   for (const emoji of emojiSet) {
     const b = el('button','emoji',emoji); b.type = 'button'; b.setAttribute('aria-label',`Insert ${emoji}`);
     b.addEventListener('click',() => { insertAtCaret(composer,emoji); composer.focus(); saveDraft(); });
-    panel.append(b);
+    grid.append(b);
   }
+  panel.append(head,grid);
 }
+function closeEmoji() { $('emojiPanel').hidden = true; $('emojiButton').setAttribute('aria-expanded','false'); }
+function toggleEmoji() {
+  const panel = $('emojiPanel');
+  panel.hidden = !panel.hidden;
+  $('emojiButton').setAttribute('aria-expanded',String(!panel.hidden));
+  if (!panel.hidden) composer.focus();
+}
+document.addEventListener('click',event => {
+  const panel = $('emojiPanel');
+  if (panel.hidden) return;
+  if (panel.contains(event.target) || event.target.closest('#emojiButton') || event.target.closest('.actions')) return;
+  closeEmoji();
+});
+document.addEventListener('keydown',event => { if (event.key === 'Escape' && !$('emojiPanel').hidden) closeEmoji(); });
 function insertAtCaret(field, text) {
   const start = field.selectionStart ?? field.value.length;
   const end = field.selectionEnd ?? field.value.length;
@@ -327,7 +351,7 @@ function ballotNode(message) {
   if (past) box.classList.add('past');
   if (ballot.kind === 'event' && ballot.startsAt) {
     const when = new Date(ballot.startsAt);
-    const line = el('div','ballot-when',`${day.format(when)} · ${stamp.format(when)} · ${zone.format(when)}${ballot.place ? ` · ${ballot.place}` : ''}`);
+    const line = el('div','ballot-when',`${day.format(when)} · ${stamp.format(when)} · ${zoneName(when)}${ballot.place ? ` · ${ballot.place}` : ''}`);
     line.title = full.format(when);
     box.append(line);
   }
@@ -445,8 +469,9 @@ $('moreButton').addEventListener('click',() => {
   const box = el('div','actions');
   box.append(button('Create a poll','action',() => pollDialog()));
   box.append(button('Create an event','action',() => eventDialog()));
+  box.append(button('Take a photo','action',() => { modal.close(); cameraInput.click(); }));
   box.append(button('Send a photo or file','action',() => { modal.close(); $('fileInput').click(); }));
-  box.append(button('Emoji','action',() => { modal.close(); $('emojiPanel').hidden = false; composer.focus(); }));
+  box.append(button('Emoji','action',() => { modal.close(); $('emojiPanel').hidden = false; $('emojiButton').setAttribute('aria-expanded','true'); composer.focus(); }));
   box.append(el('p','hint','Photos, PDF, Word, Excel, PowerPoint and text files up to 3 MB. Drag a file onto the chat to send it.'));
   dialog('More',box);
 });
@@ -558,7 +583,7 @@ function visibleNodes() {
   return [...messageList.querySelectorAll('[data-message]')].filter(n => { const r=n.getBoundingClientRect(); return r.top < rect.bottom && r.bottom > rect.top; });
 }
 function render({scroll = false, center = 0} = {}) {
-  membersView(); groupsView();
+  membersView(); groupsView(); notifyBar();
   const hasGroup = Boolean(group);
   $('chatPane').classList.toggle('empty-chat',!hasGroup);
   $('noGroup').hidden = hasGroup;
@@ -601,10 +626,21 @@ function render({scroll = false, center = 0} = {}) {
   $('jump').textContent = rangePaused ? '↓ Back to latest' : '↓ New messages';
   requestAnimationFrame(markVisibleRead);
 }
+let groupSeen = new Map();
+function watchGroups() {
+  for (const item of groups) {
+    const previous = groupSeen.get(item.id);
+    if (previous !== undefined && item.last && item.last.id > previous && item.last.memberId !== me) {
+      const message = { memberId: item.last.memberId, body: item.last.body, kind: item.last.kind, groupId: item.id };
+      if (wantsNotice(message)) announce(message);
+    }
+    groupSeen.set(item.id, item.last?.id || 0);
+  }
+}
 function absorb(data, replace = false, voteIds = []) {
   if (data.profile) profile = data.profile;
   me = data.me;
-  if (Array.isArray(data.groups)) groups = data.groups;
+  if (Array.isArray(data.groups)) { groups = data.groups; watchGroups(); }
   if (data.group) { group = data.group; activeId = data.group.id; }
   members = new Map((data.members || []).map(m => [m.id,m]));
   if (data.replyTo) replyIndex = replace ? data.replyTo : {...replyIndex,...data.replyTo};
@@ -659,6 +695,42 @@ async function openGroup(id) {
   } catch (error) { fail(error); }
 }
 function notificationsOn() { return 'Notification' in window && Notification.permission === 'granted'; }
+function wantsNotice(message) {
+  const g = (message.groupId && groups.find(x => x.id === message.groupId)) || group;
+  if (!g) return false;
+  if (g.muted || g.notify === 'mute') return false;
+  if (g.notify === 'mentions') {
+    const name = members.get(me)?.username || profile?.username || '';
+    return Boolean(name) && new RegExp(`@${name}(?![\\p{L}\\p{N}_.-])`,'iu').test(message.body || '');
+  }
+  return true;
+}
+function announce(message) {
+  const who = members.get(message.memberId)?.username || 'Member';
+  const where = groups.find(g => g.id === message.groupId)?.name || group?.name || 'Team Room';
+  const body = (message.body || (message.kind === 'voice' ? 'Voice note' : 'New message')).slice(0,120);
+  if (notificationsOn() && (document.hidden || !document.hasFocus())) {
+    try { new Notification(`${who} · ${where}`, { body, tag: `bmc-${message.groupId || activeId}`, icon: '/icons/icon-192.png' }); } catch {}
+  } else if (message.groupId && message.groupId !== activeId) {
+    toast(`${who} in ${where}: ${body}`);
+  }
+}
+function notifyBar() {
+  let bar = $('notifyBar');
+  if (!bar) {
+    bar = el('button','notify-bar'); bar.id = 'notifyBar'; bar.type = 'button'; bar.hidden = true;
+    bar.textContent = 'Turn on notifications for new messages';
+    bar.addEventListener('click',async () => {
+      try { await Notification.requestPermission(); } catch {}
+      bar.hidden = true;
+      toast(notificationsOn() ? 'Notifications are on.' : 'Your browser blocked notifications.');
+    });
+    $('chatPane').insertBefore(bar,$('history'));
+  }
+  bar.hidden = !('Notification' in window) || Notification.permission !== 'default'
+    || localStorage.getItem('bmc.notify.dismissed') === '1' || !group;
+  return bar;
+}
 function schedule(delay = 1800) {
   clearTimeout(timer);
   if (me && (!document.hidden || notificationsOn())) timer = setTimeout(sync,delay);
@@ -683,13 +755,8 @@ async function sync() {
     absorb(data,false,ids);
     render({scroll:follow}); $('status').textContent = '';
     const fresh = ordered().filter(m => m.id > beforeMax && m.memberId !== me && !m.deletedAt);
-    if (document.hidden && fresh.length && group && !group.muted && notificationsOn()) {
-      const last = fresh.at(-1);
-      try {
-        new Notification(`${members.get(last.memberId)?.username || 'Member'} · ${group.name}`,
-          { body: (last.body || 'New message').slice(0,120), tag: `bmc-${group.id}` });
-      } catch {}
-    }
+    const loud = fresh.filter(wantsNotice);
+    if (loud.length) announce(loud.at(-1));
     if (data.moreNew && !rangePaused) rerun = true;
     if (Date.now()-heartbeat > 10000) sendPresence();
   } catch(error) { if (generation === current) fail(error); }
@@ -732,7 +799,7 @@ $('composer').addEventListener('submit',async e => {
   } catch(error) { if (generation === current) fail(error); }
   finally { $('send').disabled = false; }
 });
-$('emojiButton').addEventListener('click',() => { $('emojiPanel').hidden = !$('emojiPanel').hidden; });
+$('emojiButton').addEventListener('click',() => toggleEmoji());
 buildEmojiPanel();
 let mentionPick = null;
 function mentionList() {
@@ -1166,6 +1233,12 @@ function profileDialog() {
   input.addEventListener('change',() => change(input.files[0],false));
   if (user.hasAvatar) actions.append(button('Remove picture','subtle',() => change(null,true)));
   actions.append(button('Change PIN','subtle',() => pinDialog()));
+  const roomLine = el('p','hint');
+  roomLine.append('Your room address: ', el('b','', `${location.origin}/team-chat/`));
+  actions.append(button('Copy room address','subtle',async () => {
+    try { await navigator.clipboard.writeText(`${location.origin}/team-chat/`); toast('Room address copied'); }
+    catch { toast('Copy is not available here.'); }
+  }));
   if ('Notification' in window && Notification.permission !== 'granted') {
     actions.append(button('Turn on notifications','subtle',async () => {
       try {
@@ -1182,7 +1255,7 @@ function profileDialog() {
     try { await call('logout'); gate('Signed out. Open the current invitation link to return.'); }
     catch(error) { feedback.textContent = error.message; }
   }));
-  content.append(info,label,input,feedback,actions); dialog('My profile',content);
+  content.append(info,label,input,feedback,roomLine,actions); dialog('My profile',content);
 }
 function pinDialog() {
   const box = el('div');
@@ -1389,6 +1462,14 @@ async function uploadFile(file) {
     if (rangePaused) await latest(); else refreshSoon();
   } catch (error) { $('status').textContent = error.message; }
 }
+const cameraInput = el('input'); cameraInput.type = 'file'; cameraInput.accept = 'image/*'; cameraInput.id = 'cameraInput'; cameraInput.hidden = true;
+cameraInput.setAttribute('capture','environment');
+cameraInput.addEventListener('change',async () => { const shot = cameraInput.files[0]; cameraInput.value = ''; await uploadFile(shot); });
+const cameraButton = button('','icon-button',() => cameraInput.click(),'Take a photo');
+cameraButton.id = 'cameraButton'; cameraButton.title = 'Take a photo';
+cameraButton.append(icon(['M4 8h3l2-3h6l2 3h3v11H4Z','M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z']));
+$('chatPane').append(cameraInput);
+$('attachButton').after(cameraButton);
 $('attachButton').addEventListener('click',() => $('fileInput').click());
 const chatPane = $('chatPane');
 for (const type of ['dragenter','dragover']) chatPane.addEventListener(type,event => {
@@ -1464,6 +1545,31 @@ $('voiceButton').addEventListener('click',async () => {
     toast('Recording is not available in this browser.');
   }
 });
+let installPrompt = null;
+const installButton = button('Install app','subtle',async () => {
+  if (installPrompt) {
+    installPrompt.prompt();
+    try { await installPrompt.userChoice; } catch {}
+    installPrompt = null; installButton.hidden = true;
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  dialog('Install the Team Room', (() => {
+    const box = el('div');
+    box.append(el('p','secondary', ios
+      ? 'In Safari, tap the Share button, then "Add to Home Screen". The room then opens like an app.'
+      : 'In your browser menu, choose "Install app" or "Add to Home screen". The room then opens like an app.'));
+    box.append(button('Close','subtle',() => modal.close()));
+    return box;
+  })());
+},'Install the Team Room');
+installButton.id = 'installButton'; installButton.hidden = true;
+$('sidebar').querySelector('.side-foot').append(installButton);
+window.addEventListener('beforeinstallprompt',event => {
+  event.preventDefault(); installPrompt = event; installButton.hidden = false;
+});
+window.addEventListener('appinstalled',() => { installButton.hidden = true; installPrompt = null; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/team-chat/sw.js').catch(() => {});
 (async () => {
   try {
     const data = await call();

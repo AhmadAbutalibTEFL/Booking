@@ -47,7 +47,9 @@ before(async () => {
     const path = new URL(req.url,'https://localhost').pathname;
     if (path === '/api/team-chat') return handler(req,res);
     const files = {'/team-chat/':['team-chat/index.html','text/html'],'/team-chat/chat.js':['team-chat/chat.js','text/javascript'],'/team-chat/qr.js':['team-chat/qr.js','text/javascript'],
-      '/team-chat/chat.css':['team-chat/chat.css','text/css'],'/favicon.ico':['favicon.ico','image/x-icon'],'/':['index.html','text/html']};
+      '/team-chat/chat.css':['team-chat/chat.css','text/css'],
+      '/team-chat/sw.js':['team-chat/sw.js','text/javascript'],'/team-chat/manifest.webmanifest':['team-chat/manifest.webmanifest','application/manifest+json'],
+      '/favicon.ico':['favicon.ico','image/x-icon'],'/':['index.html','text/html']};
     const file = files[path];
     if (!file) { res.statusCode=404; return res.end(); }
     if (path.startsWith('/team-chat/')) for (const {key,value} of roomHeaders) res.setHeader(key,value);
@@ -294,6 +296,16 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.getByRole('button',{name:'Emoji'}).click();
     await x.getByRole('button',{name:'Insert 🎉'}).click();
     assert.ok((await x.getByRole('textbox',{name:'Message'}).inputValue()).includes('🎉'));
+    await x.getByRole('button',{name:'Close emoji'}).click();
+    await x.getByRole('button',{name:'Insert 🎉'}).waitFor({state:'hidden'});
+    await x.getByRole('button',{name:'Emoji'}).click();
+    await x.keyboard.press('Escape');
+    await x.getByRole('button',{name:'Insert 🎉'}).waitFor({state:'hidden'});
+    await x.getByRole('button',{name:'Emoji'}).click();
+    await x.getByRole('textbox',{name:'Message'}).click();
+    await x.getByRole('button',{name:'Insert 🎉'}).waitFor({state:'hidden'});
+    assert.equal(await x.getByRole('button',{name:'Take a photo'}).count(),1);
+    assert.equal(await x.locator('link[rel=manifest]').getAttribute('href'),'/team-chat/manifest.webmanifest');
     await x.getByRole('textbox',{name:'Message'}).fill('');
     await openGroup(x,'Grade 6');
 
@@ -398,6 +410,11 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
       await x.getByRole('button',{name:'Close'}).click();
       await x.screenshot({path:join(screenshotDir,'Team Room - desktop.png')});
       await y.bringToFront(); await y.screenshot({path:join(screenshotDir,'Team Room - phone.png')});
+      await y.getByRole('button',{name:'More'}).click();
+      await y.getByRole('button',{name:'Emoji'}).click();
+      await y.getByRole('button',{name:'Insert 🎉'}).waitFor();
+      await y.screenshot({path:join(screenshotDir,'Team Room - emoji.png')});
+      await y.getByRole('button',{name:'Close emoji'}).click();
     }
 
     // Unread divider and jump-to-latest, with a live session.
