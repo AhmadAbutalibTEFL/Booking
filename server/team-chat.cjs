@@ -169,7 +169,8 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       returning hits,greatest(1,ceil(extract(epoch from expires_at-clock_timestamp())))::integer as retry`, [bucket, delay]);
     if (row.hits > amount) {
       res.setHeader('Retry-After', String(row.retry));
-      throw issue(429, 'Too many tries. Wait a little and try again.');
+      const minutes = Math.max(1, Math.ceil(row.retry / 60));
+      throw issue(429, `Too many tries. Try again in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
     }
   }
   // An invite either opens the room itself (the original link, which now lands in the first group)
@@ -221,9 +222,19 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
   async function login(req, res, body) {
     const ip = ipFor(req);
     await limit(res, 'entry', ip, 36, 600);
-    const { generation, groupId } = await inviteLookup(body.invite);
     const { username, key } = nameFrom(body.username);
     if (typeof body.pin !== 'string' || !/^[0-9]{4}$/.test(body.pin)) throw issue(400, 'Enter a 4-digit PIN.');
+    let generation = 0, groupId = 0;
+    if (body.action === 'register') {
+      if (!body.invite) throw issue(400, 'Open the invitation link to create a profile.');
+      ({ generation, groupId } = await inviteLookup(body.invite));
+    } else {
+      // A member coming back on a new device signs in with the name and PIN they already have;
+      // the invitation is only needed to create a new profile.
+      const { rows: [room] } = await q(`select generation from ${table('room')} where id=1`);
+      if (!room) throw issue(503, 'The team room is not open yet.');
+      generation = room.generation;
+    }
     let id, outcome = 'joined';
     if (body.action === 'register') {
       await limit(res, 'create', ip, 8, 3600);
@@ -246,7 +257,16 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       const { rows: [member] } = await q(`select id,pin_hash from ${table('member')} where username_key=$1`, [key]);
       const salt = member?.pin_hash.split(':')[0] || '0'.repeat(32);
       const candidate = await hashPin(pepper, body.pin, salt);
-      if (!member || !equal(member.pin_hash, candidate)) throw issue(401, 'The username or PIN is incorrect.');
+      if (!member || !equal(member.pin_hash, candidate)) {
+        // Say how many tries are left before the hour-long pause, without saying whether the name exists.
+        const { rows: [bucket] } = await q(`select hits from ${table('rate_bucket')} where id=$1`, [`pin:${keyed(pepper, 'rate', key)}`]);
+        const left = Math.max(0, 5 - (bucket?.hits || 0));
+        throw issue(401, left <= 0
+          ? 'That username or PIN is incorrect. No tries left for now; try again in about an hour.'
+          : left <= 2
+            ? `That username or PIN is incorrect. ${left === 1 ? '1 try' : `${left} tries`} left before a one-hour pause.`
+            : 'That username or PIN is incorrect.');
+      }
       id = member.id;
     }
     const token = randomBytes(32).toString('base64url');

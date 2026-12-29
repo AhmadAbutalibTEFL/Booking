@@ -1916,3 +1916,8 @@ dialog[open]::backdrop { animation: fade-in .16s ease-out; }
   padding: 8px 16px; border-radius: 999px;
   background: #00000066; color: #fff; font-size: 13px; text-decoration: none;
 }
+
+/* Mixed-direction names keep their place next to the avatar (Dec 2026). */
+.member-row > div { direction: ltr; text-align: start; min-width: 0; }
+.member-row .name { display: block; unicode-bidi: plaintext; text-align: start; }
+.message-name { unicode-bidi: plaintext; text-align: start; }

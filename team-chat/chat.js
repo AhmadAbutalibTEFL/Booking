@@ -83,7 +83,9 @@ function gate(message, error = '') {
   messages = new Map(); members = new Map(); votes = new Map(); replyIndex = {}; messageMarks = new Map(); groupMark = ''; peopleMark = '';
   rangePaused = false; requestedAnchor = 0; reading = 0; readWanted = 0; savingRead = false; pinned = true; replyTarget = null;
   messageList.replaceChildren(); $('groups').replaceChildren(); composer.value = ''; $('pin').value = '';
-  $('room').hidden = true; $('welcome').hidden = false; $('entry').hidden = !invite;
+  $('room').hidden = true; $('welcome').hidden = false; $('entry').hidden = false;
+  // Without an invitation this is the way back in: name and PIN, nothing else.
+  if (!invite) selectMode('login');
   $('gateCopy').textContent = message; $('gateError').textContent = error;
   document.title = 'Team Room · BookMyClass';
 }
@@ -101,7 +103,9 @@ function fail(error) {
   $('status').textContent = error.message;
 }
 function selectMode(value) {
+  if (!invite) value = 'login';
   mode = value;
+  $('newMode').parentElement.hidden = !invite;
   $('newMode').setAttribute('aria-pressed',String(value === 'register'));
   $('returnMode').setAttribute('aria-pressed',String(value === 'login'));
   $('joinButton').textContent = value === 'register' ? 'Create profile' : 'Return to room';
@@ -115,14 +119,14 @@ $('join').addEventListener('submit', async e => {
   if (!invite || $('joinButton').disabled) return;
   $('joinButton').disabled = true; $('gateError').textContent = '';
   try {
-    const result = await call(mode,{invite,username:$('username').value,pin:$('pin').value});
+    const result = await call(mode,{...(invite ? {invite} : {}),username:$('username').value,pin:$('pin').value});
     pendingJoin = result.pending ? 'Request sent. An admin of that group will approve you.' : '';
     invite = ''; $('pin').value = '';
     const data = await call(); bump(); absorb(data,true);
     $('welcome').hidden = true; $('room').hidden = false;
     if (groups.length) await openGroup(groups[0].id);
     else { render(); if (pendingJoin) $('status').textContent = pendingJoin; }
-  } catch (error) { $('gateError').textContent = error.message; if (!invite) gate('Reopen the current invite to continue.',error.message); }
+  } catch (error) { $('gateError').textContent = error.message; if (!invite && error.status === 400) gate('Return with your username and PIN.',error.message); }
   finally { $('joinButton').disabled = false; }
 });
 
@@ -494,6 +498,9 @@ function voiceNode(file) {
     const share = Math.min(Math.max((event.clientX - rect.left) / rect.width,0),1);
     if (Number.isFinite(audio.duration)) audio.currentTime = share * audio.duration;
   });
+  audio.addEventListener('loadedmetadata',() => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) time.textContent = clockText(audio.duration * 1000);
+  });
   audio.addEventListener('play',() => { play.textContent = '❚❚'; play.setAttribute('aria-label','Pause voice note'); });
   audio.addEventListener('pause',() => { play.textContent = '▶'; play.setAttribute('aria-label','Play voice note'); });
   audio.addEventListener('timeupdate',() => {
@@ -501,7 +508,7 @@ function voiceNode(file) {
     progress.style.width = `${Math.round(share * 100)}%`;
     time.textContent = clockText((audio.duration ? audio.currentTime : 0) * 1000);
   });
-  audio.addEventListener('ended',() => { progress.style.width = '0%'; time.textContent = clockText(file.duration || 0); });
+  audio.addEventListener('ended',() => { progress.style.width = '0%'; time.textContent = clockText((audio.duration || 0) * 1000); });
   wrap.append(play,bars,time,audio);
   return wrap;
 }
@@ -670,6 +677,7 @@ function pollDialog() {
       field.setAttribute('aria-label',`Choice ${index + 1}`); field.placeholder = `Choice ${index + 1}`;
     });
     add.disabled = options.length >= 10;
+    add.textContent = options.length >= 10 ? '10 choices is the maximum' : 'Add a choice';
   };
   addChoice(); addChoice();
   const feedback = el('p','error'); feedback.setAttribute('role','status');
@@ -683,7 +691,8 @@ function pollDialog() {
     finally { create.disabled = false; }
   });
   row.append(create,button('Cancel','subtle',() => modal.close()));
-  box.append(el('label','field-label','Question'),question,el('label','field-label','Choices'),fields,add,feedback,row);
+  const cap = el('p','hint','Up to 10 choices.');
+  box.append(el('label','field-label','Question'),question,el('label','field-label','Choices'),fields,add,cap,feedback,row);
   dialog('New poll',box); question.focus();
 }
 function eventDialog() {
@@ -792,9 +801,10 @@ function render({scroll = false, center = 0} = {}) {
     const same = messageList.querySelector(`[data-message="${top.dataset.message}"]`);
     if (same) historyPane.scrollTop += same.getBoundingClientRect().top-offset;
   }
+  const hasNew = (sorted.at(-1)?.id || 0) > (group?.lastRead || 0);
   $('navigation').hidden = !rangePaused && nearEnd();
   $('next').hidden = !rangePaused;
-  $('jump').textContent = rangePaused ? '↓ Back to latest' : '↓ New messages';
+  $('jump').textContent = rangePaused ? '↓ Back to latest' : hasNew ? '↓ New messages' : '↓ Latest';
   requestAnimationFrame(markVisibleRead);
 }
 let groupSeen = new Map();
@@ -1080,6 +1090,10 @@ window.addEventListener('online',refreshSoon);
 document.addEventListener('visibilitychange',() => {
   if (document.hidden) clearTimeout(timer);
   else if (me) { markVisibleRead(); refreshSoon(); sendPresence(); }
+});
+$('pinBar').addEventListener('click',() => {
+  const id = Number($('pinBar').dataset.id);
+  if (id) jumpTo(id);
 });
 $('backButton').addEventListener('click',() => document.body.classList.remove('rooming'));
 
@@ -1438,11 +1452,13 @@ function profileDialog() {
     }));
   }
   actions.append(button('Sign out of all devices','subtle',async () => {
-    try { await call('signout'); gate('Signed out everywhere. Open the current invitation link to return.'); }
+    if (!confirm('Sign out everywhere? You can sign back in here with your username and PIN.')) return;
+    try { await call('signout'); gate('Signed out everywhere. Come back with your username and PIN.'); }
     catch(error) { feedback.textContent = error.message; }
   }));
   actions.append(button('Sign out','subtle',async () => {
-    try { await call('logout'); gate('Signed out. Open the current invitation link to return.'); }
+    if (!confirm('Sign out on this device? You can sign back in here with your username and PIN.')) return;
+    try { await call('logout'); gate('Signed out. Come back with your username and PIN.'); }
     catch(error) { feedback.textContent = error.message; }
   }));
   content.append(info,label,input,feedback,roomLine,actions); dialog('My profile',content);
