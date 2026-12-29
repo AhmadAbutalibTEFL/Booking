@@ -34,6 +34,7 @@ before(async () => {
   await storage.exec(await readFile('supabase/migrations/20261228040000_team_chat_pins.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228050000_team_chat_extras.sql','utf8'));
   await storage.exec(await readFile('supabase/migrations/20261228060000_team_chat_storage_budget.sql','utf8'));
+  await storage.exec(await readFile('supabase/migrations/20261230010000_team_chat_invite_control.sql','utf8'));
   await storage.exec(`grant bmc_chat_runtime to local_chat_login`);
   const db = {
     query: (sql,args) => storage.transaction(async tx => { await tx.exec('set local role local_chat_login'); return tx.query(sql,args); }),
@@ -104,9 +105,11 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await page.getByRole('button',{name:'My profile'}).waitFor();
   };
   const send = async (page,text) => {
+    await page.waitForFunction(() => { const b=document.getElementById('send'); return b && !b.disabled && !document.getElementById('composer').hidden; });
     await page.getByRole('textbox',{name:'Message',exact:true}).fill(text);
     await page.getByRole('button',{name:'Send message'}).click();
-    await msg(page,text).waitFor();
+    try { await msg(page,text).waitFor(); }
+    catch (error) { console.log('SEND FAILED:', text, '| status:', await page.locator('#status').textContent(), '| group:', await page.locator('#groupName').textContent()); throw error; }
   };
   const msg = (page,text) => page.getByRole('list',{name:'Messages'}).getByText(text,{exact:true});
   const openGroup = async (page,name) => {
@@ -387,7 +390,13 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
 
     if (screenshotDir) {
       await mkdir(screenshotDir,{recursive:true});
-      await x.bringToFront(); await x.screenshot({path:join(screenshotDir,'Team Room - desktop.png')});
+      await x.bringToFront();
+      await x.getByRole('button',{name:'Group info'}).click();
+      await x.getByRole('dialog').waitFor();
+      await x.getByRole('heading',{name:'Invitation'}).waitFor();
+      await x.screenshot({path:join(screenshotDir,'Team Room - group info.png')});
+      await x.getByRole('button',{name:'Close'}).click();
+      await x.screenshot({path:join(screenshotDir,'Team Room - desktop.png')});
       await y.bringToFront(); await y.screenshot({path:join(screenshotDir,'Team Room - phone.png')});
     }
 
@@ -400,9 +409,78 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.ok(teamRoom.unread >= 50, `unread badge should count the fixtures, got ${teamRoom.unread}`);
     await z.reload();
     await z.getByLabel('Open Team Room, ' + teamRoom.unread + ' unread').waitFor();
-    await z.getByRole('button',{name:'My profile'}).click(); await z.getByRole('button',{name:'Sign out'}).click();
+    await z.getByRole('button',{name:'My profile'}).click(); await z.getByRole('button',{name:'Sign out',exact:true}).click();
     await z.getByText('Signed out. Open the current invitation link to return.').waitFor();
     assert.equal((await get(fresh)).status(),401);
+
+    // ---- Admin-only pinning and invitations, PIN change and reset ----
+    const gradeNow = (await (await get(desktop)).json()).groups.find(g => g.name === 'Grade 6').id;
+    // A member is not offered the pin action or the invitation link, and the server refuses both.
+    const omarIdNow = (await (await get(desktop)).json()).members.find(m => m.username === 'Omar').id;
+    assert.equal((await post(desktop,'role',{group:gradeNow,member:omarIdNow,role:'member'})).status(),200);
+    await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
+    await y.bringToFront();
+    const backOnPhone = y.getByRole('button',{name:'Back to groups'});
+    if (await backOnPhone.isVisible()) await backOnPhone.click();
+    await openGroup(y,'Grade 6');
+    await y.getByRole('button',{name:'Group info'}).click();
+    await y.getByRole('dialog').waitFor();
+    assert.equal(await y.getByLabel('Invitation link').count(),0);
+    assert.equal(await y.getByLabel('Link expires').count(),0);
+    await y.getByRole('button',{name:'Close'}).click();
+    await y.getByRole('button',{name:/^Actions for message from/}).first().click();
+    assert.equal(await y.getByRole('button',{name:'Pin message'}).count(),0);
+    await y.getByRole('button',{name:'Close'}).click();
+    assert.equal((await post(phone,'pin',{message:1,on:true})).status(),403);
+    assert.equal((await post(phone,'invite',{group:gradeNow})).status(),403);
+    assert.equal((await post(phone,'permissions',{group:gradeNow,permissions:{pin:'all'}})).status(),403);
+    // The admin's own settings show the invite limits, and the server keeps the two keys admin-only.
+    assert.equal((await post(desktop,'permissions',{group:gradeNow,permissions:{pin:'all',invite:'all',send:'all'}})).status(),200);
+    const afterFloor = await (await get(desktop,`?group=${gradeNow}`)).json();
+    assert.equal(afterFloor.group.permissions.pin,'admins');
+    assert.equal(afterFloor.group.permissions.invite,'admins');
+    // A link with an expiry and a join limit.
+    const limited = await (await post(desktop,'invite',{group:gradeNow,rotate:true,expiresHours:24,maxUses:5})).json();
+    assert.ok(limited.expiresAt); assert.equal(limited.maxUses,5);
+    const limitedState = await (await get(desktop,`?group=${gradeNow}`)).json();
+    assert.equal(limitedState.group.invite.maxUses,5);
+    const limitedInvite = limited.invite;
+    await storage.query(`update bmc_team_chat.chat_group set invite_expires_at=clock_timestamp()-interval '1 hour' where id=$1`,[gradeNow]);
+    assert.equal((await post(fresh,'join',{invite:limitedInvite},{'x-test-source':'late'})).status(),401);
+    await storage.query(`update bmc_team_chat.chat_group set invite_expires_at=clock_timestamp()+interval '1 day',invite_max_uses=1,invite_uses=1 where id=$1`,[gradeNow]);
+    assert.equal((await post(fresh,'join',{invite:limitedInvite},{'x-test-source':'full'})).status(),401);
+    await storage.query(`update bmc_team_chat.chat_group set invite_max_uses=5,invite_uses=0 where id=$1`,[gradeNow]);
+    // Changing a PIN needs the current one and signs out the other devices.
+    assert.equal((await post(phone,'setpin',{current:'0000',next:'5555'})).status(),403);
+    assert.equal((await post(phone,'setpin',{current:'8320',next:'5555'})).status(),200);
+    assert.equal((await post(fresh,'login',{invite,username:'Omar',pin:'8320'},{'x-test-source':'oldpin'})).status(),401);
+    const relog = await post(fresh,'login',{invite,username:'Omar',pin:'5555'},{'x-test-source':'newpin'});
+    assert.equal(relog.status(),200);
+    const omarId2 = (await (await get(desktop)).json()).members.find(m => m.username === 'Omar').id;
+    // The owner can set a temporary PIN for a member who forgot theirs.
+    assert.equal((await post(phone,'resetpin',{group:1,member:omarId2,next:'1357'})).status(),403);
+    assert.equal((await post(desktop,'resetpin',{group:1,member:omarId2,next:'1357'})).status(),200);
+    assert.equal((await post(fresh,'login',{invite,username:'Omar',pin:'1357'},{'x-test-source':'resetpin'})).status(),200);
+    // Polls take more than three choices, and a past event stops taking votes.
+    const fourOptions = await post(desktop,'poll',{group:gradeNow,question:'Four choices?',options:['Alpha','Beta','Gamma','Delta'],clientId:randomUUID()});
+    assert.equal(fourOptions.status(),200);
+    const pastEvent = await post(desktop,'event',{group:gradeNow,question:'Yesterday standup',startsAt:new Date(Date.now()-3600000).toISOString(),clientId:randomUUID()});
+    assert.equal(pastEvent.status(),200);
+    await x.bringToFront(); await openGroup(x,'Grade 6');
+    await x.getByText('Four choices?',{exact:true}).waitFor();
+    assert.equal(await x.getByRole('button',{name:/^Delta,/}).count(),1);
+    await x.getByText('This event has already started.').waitFor();
+    assert.equal(await x.locator('.ballot.past button').count(),0);
+    // Typing @ suggests members, and starring now says so.
+    await x.getByRole('textbox',{name:'Message',exact:true}).fill('@Om');
+    await x.locator('#mentionList').waitFor();
+    assert.equal(await x.getByRole('button',{name:'@Omar'}).count(),1);
+    await x.getByRole('textbox',{name:'Message',exact:true}).press('Enter');
+    assert.equal((await x.getByRole('textbox',{name:'Message',exact:true}).inputValue()).startsWith('@Omar '),true);
+    await x.getByRole('textbox',{name:'Message',exact:true}).fill('');
+    await x.getByRole('button',{name:/^Actions for message from/}).last().click();
+    await x.getByRole('button',{name:/^(Star message|Remove star)$/}).click();
+    await x.locator('#toast').filter({hasText:/Starred\. Open Search|Star removed/}).waitFor();
 
     // Rate limits and invite rotation, last because rotation ends every session.
     for (let i=0;i<5;i++) assert.equal((await post(fresh,'login',{invite,username:'Nobody',pin:'1234'},{'x-test-source':`test-${i}`})).status(),401);

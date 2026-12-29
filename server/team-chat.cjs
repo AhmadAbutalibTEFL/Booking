@@ -28,7 +28,10 @@ const fileKinds = {
 };
 const groupMemberCap = 60;
 const permissionKeys = ['send', 'add', 'edit_info', 'remove', 'pin', 'delete_others', 'invite', 'manage_admins'];
-const defaultPermissions = { send: 'all', add: 'all', edit_info: 'admins', remove: 'admins', pin: 'all', delete_others: 'admins', invite: 'all', manage_admins: 'admins' };
+// Pinning a message and handing out the invitation link change the room for everyone, so they
+// stay with admins no matter what a group's stored settings say.
+const adminOnlyPermissions = ['pin', 'invite'];
+const defaultPermissions = { send: 'all', add: 'all', edit_info: 'admins', remove: 'admins', pin: 'admins', delete_others: 'admins', invite: 'admins', manage_admins: 'admins' };
 
 function issue(status, message) { return Object.assign(new Error(message), { status }); }
 function digest(secret) { return createHash('sha256').update(secret).digest('hex'); }
@@ -103,14 +106,37 @@ function requestOriginOkay(req) {
 }
 function can(role, permissions, key) {
   if (role === 'owner') return true;
+  if (adminOnlyPermissions.includes(key)) return role === 'admin';
   const rule = (permissions && permissions[key]) || defaultPermissions[key] || 'admins';
   return rule === 'all' ? role === 'owner' || role === 'admin' || role === 'member' : role === 'admin';
 }
 function rank(role) { return role === 'owner' ? 3 : role === 'admin' ? 2 : 1; }
+// Older groups stored "everyone" for pinning and invitations. Read those two keys as admins-only so
+// the buttons and the server agree, whatever a group saved before the rule changed.
+function permissionsOf(stored) {
+  const merged = { ...defaultPermissions, ...(typeof stored === 'string' ? JSON.parse(stored) : stored || {}) };
+  for (const key of adminOnlyPermissions) merged[key] = 'admins';
+  return merged;
+}
 
 function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, fileBudget = 200 * 1024 * 1024 }) {
   const q = (s, args) => db.query(s, args);
   const table = name => `${schema}.${name}`;
+  // Invitation expiry and use limits arrive with migration 20261230010000_team_chat_invite_control.
+  // Until it is applied the room keeps working with the older columns instead of failing every request.
+  let inviteSchema = null;
+  async function inviteColumns() {
+    if (inviteSchema === null) {
+      try {
+        await q(`select invite_expires_at,invite_max_uses,invite_uses from ${table('chat_group')} where false`);
+        inviteSchema = true;
+      } catch { inviteSchema = false; }
+    }
+    return inviteSchema;
+  }
+  const inviteFields = () => inviteSchema
+    ? ',g.invite_expires_at as "inviteExpires",g.invite_max_uses as "inviteMax",g.invite_uses as "inviteUses"'
+    : '';
   async function limit(res, scope, key, amount, delay) {
     const bucket = `${scope}:${keyed(pepper, 'rate', key)}`;
     const { rows: [row] } = await q(`insert into ${table('rate_bucket')}(id,hits,expires_at)
@@ -133,28 +159,40 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       return { generation: room.generation, groupId: group ? group.id : 0, entry: true };
     }
     // Group 1 is the room itself: its invitation is the entry invite checked above, never a second link.
-    const { rows: [group] } = await q(`select id from ${table('chat_group')} where invite_digest=$1 and id<>1`, [digest(invite)]);
+    const { rows: [group] } = await q(`select id${inviteSchema ? `,
+      (invite_expires_at is not null and invite_expires_at<=clock_timestamp()) as expired,
+      (invite_max_uses is not null and invite_uses>=invite_max_uses) as "usedUp"` : ''}
+      from ${table('chat_group')} where invite_digest=$1 and id<>1`, [digest(invite)]);
     if (!group) throw issue(401, 'This invitation is no longer valid. Ask for the current link.');
+    if (group.expired) throw issue(401, 'This invitation has expired. Ask an admin for a new one.');
+    if (group.usedUp) throw issue(401, 'This invitation has reached its limit. Ask an admin for a new one.');
     if (!room) throw issue(503, 'The team room is not open yet.');
     return { generation: room.generation, groupId: group.id, entry: false };
   }
   async function joinGroup(tq, groupId, memberId, role = null) {
-    if (!groupId) return;
+    if (!groupId) return false;
     const { rows: [{ total }] } = await tq(`select count(*)::int as total from ${table('group_member')} where group_id=$1`, [groupId]);
     if (total >= groupMemberCap) throw issue(409, 'This group is full.');
     // Whoever opens an empty group owns it, so every group always has one owner.
     const finalRole = role || (total === 0 ? 'owner' : 'member');
-    await tq(`insert into ${table('group_member')}(group_id,member_id,role) values ($1,$2,$3)
-      on conflict(group_id,member_id) do nothing`, [groupId, memberId, finalRole]);
+    const added = await tq(`insert into ${table('group_member')}(group_id,member_id,role) values ($1,$2,$3)
+      on conflict(group_id,member_id) do nothing returning member_id`, [groupId, memberId, finalRole]);
+    return Boolean(added.rows.length);
+  }
+  // A link can be limited to a set number of joins, so count the ones that actually let someone in.
+  async function spendInvite(tq, groupId, spent) {
+    if (!spent || !groupId || groupId === 1 || !inviteSchema) return;
+    await tq(`update ${table('chat_group')} set invite_uses=invite_uses+1 where id=$1`, [groupId]);
   }
   async function joinOrRequest(tq, groupId, memberId) {
     if (!groupId) return 'joined';
     const { rows: [group] } = await tq(`select join_rule as rule from ${table('chat_group')} where id=$1`, [groupId]);
     if (group && group.rule === 'approval') {
-      await tq(`insert into ${table('group_join_request')}(group_id,member_id) values ($1,$2) on conflict do nothing`, [groupId, memberId]);
+      const asked = await tq(`insert into ${table('group_join_request')}(group_id,member_id) values ($1,$2) on conflict do nothing returning member_id`, [groupId, memberId]);
+      await spendInvite(tq, groupId, Boolean(asked.rows.length));
       return 'requested';
     }
-    await joinGroup(tq, groupId, memberId);
+    await spendInvite(tq, groupId, await joinGroup(tq, groupId, memberId));
     return 'joined';
   }
   async function login(req, res, body) {
@@ -216,11 +254,11 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
     if (!id) throw issue(400, 'Choose a group.');
     const { rows: [row] } = await tq(`select g.id,g.name,g.description,g.permissions,g.invite_token,
       g.join_rule as "joinRule",g.disappear_seconds as "disappear",
-      g.avatar is not null as "hasAvatar",g.avatar_rev as "avatarRev",gm.role,gm.muted,gm.notify,gm.last_read as "lastRead"
+      g.avatar is not null as "hasAvatar",g.avatar_rev as "avatarRev",gm.role,gm.muted,gm.notify,gm.last_read as "lastRead"${inviteFields()}
       from ${table('group_member')} gm join ${table('chat_group')} g on g.id=gm.group_id
       where gm.group_id=$1 and gm.member_id=$2`, [id, memberId]);
     if (!row) throw issue(403, 'You are not in this group.');
-    row.permissions = { ...defaultPermissions, ...(typeof row.permissions === 'string' ? JSON.parse(row.permissions) : row.permissions || {}) };
+    row.permissions = permissionsOf(row.permissions);
     return row;
   }
   async function log(tq, groupId, actor, action, detail = null) {
@@ -233,22 +271,22 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
         (select count(*)::int from ${table('message')} m where m.group_id=g.id and m.id>gm.last_read and m.member_id<>$1
           and m.deleted_at is null
           and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$1)) as unread,
-        lm.id as "lastId",lm.body as "lastBody",lm.sent_at as "lastAt",lm.member_id as "lastMember"
+        lm.id as "lastId",lm.body as "lastBody",lm.sent_at as "lastAt",lm.member_id as "lastMember",lm.kind as "lastKind"
       from ${table('group_member')} gm join ${table('chat_group')} g on g.id=gm.group_id
-      left join lateral (select m.id,m.body,m.sent_at,m.member_id from ${table('message')} m where m.group_id=g.id
+      left join lateral (select m.id,m.body,m.sent_at,m.member_id,m.kind from ${table('message')} m where m.group_id=g.id
         and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$1)
         order by m.id desc limit 1) lm on true
       where gm.member_id=$1
       order by coalesce(lm.sent_at,g.created_at) desc,g.id`, [memberId])).rows.map(row => ({
         id: row.id, name: row.name, description: row.description, hasAvatar: row.hasAvatar, avatarRev: row.avatarRev,
         role: row.role, lastRead: row.lastRead, muted: row.muted, notify: row.notify, memberCount: row.memberCount,
-        unread: row.unread, permissions: row.permissions,
-        last: row.lastId ? { id: row.lastId, body: row.lastBody, sentAt: row.lastAt, memberId: row.lastMember } : null
+        unread: row.unread, permissions: permissionsOf(row.permissions),
+        last: row.lastId ? { id: row.lastId, body: row.lastBody, sentAt: row.lastAt, memberId: row.lastMember, kind: row.lastKind } : null
       }));
   }
   async function groupMembers(tq, groupId) {
     return (await tq(`select m.id,m.username,m.avatar_rev as "avatarRev",m.avatar is not null as "hasAvatar",
-        coalesce(m.seen_at>clock_timestamp()-interval '35 seconds',false) as online,
+        coalesce(m.seen_at>clock_timestamp()-interval '60 seconds',false) as online,
         coalesce(gm.typing_until>clock_timestamp(),false) as typing,
         gm.role,gm.last_read as "lastRead",gm.muted,gm.notify,gm.joined_at as "joinedAt"
       from ${table('group_member')} gm join ${table('member')} m on m.id=gm.member_id
@@ -257,6 +295,11 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
   async function view(tq, id, url) {
     const { rows: [profile] } = await tq(`select id,username,avatar is not null as "hasAvatar",avatar_rev as "avatarRev"
       from ${table('member')} where id=$1`, [id]);
+    if (profile) {
+      const { rows: [{ devices }] } = await tq(`select count(*)::int as devices from ${table('session')}
+        where member_id=$1 and expires_at>clock_timestamp()`, [id]);
+      profile.devices = devices;
+    }
     const groups = await groupList(tq, id);
     const wanted = integer(url.searchParams.get('group'));
     if (wanted && !groups.some(g => g.id === wanted)) throw issue(403, 'You are not in this group.');
@@ -278,6 +321,15 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       avatarRev: active.avatarRev, role: active.role, permissions: active.permissions, memberCount: active.memberCount,
       muted: active.muted, notify: active.notify, pins,
       joinRule: active.joinRule, disappear: active.disappear, requests };
+    // Only admins manage the link, so only they see when it expires and how many joins it has left.
+    if (active.role === 'owner' || active.role === 'admin') {
+      group.invite = null;
+      if (inviteSchema) {
+        const { rows: [link] } = await tq(`select invite_expires_at as "expiresAt",invite_max_uses as "maxUses",
+          invite_uses as "uses" from ${table('chat_group')} where id=$1`, [active.id]);
+        group.invite = link || null;
+      }
+    }
     if (url.searchParams.has('starred')) {
       const { rows } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
           m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded,true as starred
@@ -289,13 +341,23 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
     }
     const search = (url.searchParams.get('q') || '').trim().slice(0, 80);
     if (search) {
+      const args = [active.id, `%${search.replace(/[\\%_]/g, c => `\\${c}`)}%`, id];
+      let filter = '';
+      const from = integer(url.searchParams.get('from'));
+      if (from) { args.push(from); filter += ` and m.member_id=$${args.length}`; }
+      const since = url.searchParams.get('since');
+      if (since && /^\d{4}-\d{2}-\d{2}$/.test(since)) { args.push(since); filter += ` and m.sent_at>=$${args.length}::date`; }
+      const until = url.searchParams.get('until');
+      if (until && /^\d{4}-\d{2}-\d{2}$/.test(until)) { args.push(until); filter += ` and m.sent_at<($${args.length}::date+1)`; }
+      const kind = url.searchParams.get('kind');
+      if (['text', 'image', 'voice', 'file', 'video'].includes(kind)) { args.push(kind); filter += ` and m.kind=$${args.length}`; }
       const { rows } = await tq(`select m.id,m.member_id as "memberId",m.body,m.sent_at as "sentAt",m.reply_to as "replyTo",
           m.edited_at as "editedAt",m.deleted_at as "deletedAt",m.kind,m.forwarded
         from ${table('message')} m
         where m.group_id=$1 and m.body ilike $2 escape '\\' and m.deleted_at is null
           and (m.expires_at is null or m.expires_at > clock_timestamp())
-          and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$3)
-        order by m.id desc limit ${searchSize}`, [active.id, `%${search.replace(/[\\%_]/g, c => `\\${c}`)}%`, id]);
+          and not exists(select 1 from ${table('message_hidden')} h where h.message_id=m.id and h.member_id=$3)${filter}
+        order by m.id desc limit ${searchSize}`, args);
       return { me: id, profile, groups, group, members, messages: rows, votes: [], replyTo: {}, older: false, moreNew: false, search };
     }
     const before = integer(url.searchParams.get('before'));
@@ -420,7 +482,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
     // Expensive decoding outside DB locks, but only after a valid session and rate check.
     const limits = { avatar: [12, 3600], send: [30, 60], react: [45, 60], presence: [65, 60], edit: [30, 60],
       delete: [30, 60], attach: [24, 600], pin: [40, 600], forward: [30, 600], star: [60, 600], vote: [60, 60], poll: [10, 3600], event: [10, 3600], disappear: [10, 3600], approve: [30, 3600], joinrule: [10, 3600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
-      add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600] };
+      add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600], setpin: [5, 3600], resetpin: [6, 3600], signout: [10, 3600] };
     const rule = Object.hasOwn(limits, body.action) ? limits[body.action] : null;
     if (!rule) throw issue(400, 'Unknown room action.');
     const member = await authorized(req, (_q, memberId) => memberId);
@@ -428,7 +490,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
     let picture;
     if (body.action === 'avatar') picture = await imageFrom(body.image, 'Pick a smaller profile picture.');
     if (body.action === 'gavatar') picture = await imageFrom(body.image, 'Pick a smaller group picture.');
-    const result = await authorized(req, async (tq, id) => {
+    const result = await authorized(req, async (tq, id, token) => {
       if (body.action === 'send') {
         const group = await membership(tq, body.group, id);
         if (!can(group.role, group.permissions, 'send')) throw issue(403, 'Only administrators can send messages here.');
@@ -551,6 +613,38 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
         await tq(`update ${table('member')} set avatar=$2,avatar_rev=avatar_rev+1 where id=$1`, [id, picture]);
         return { ok: true };
       }
+      if (body.action === 'setpin') {
+        const current = typeof body.current === 'string' && /^[0-9]{4}$/.test(body.current) ? body.current : '';
+        const next = typeof body.next === 'string' && /^[0-9]{4}$/.test(body.next) ? body.next : '';
+        if (!next) throw issue(400, 'Choose a new 4-digit PIN.');
+        const { rows: [member] } = await tq(`select pin_hash from ${table('member')} where id=$1`, [id]);
+        const candidate = current ? await hashPin(pepper, current, member.pin_hash.split(':')[0]) : '';
+        if (!current || !equal(member.pin_hash, candidate)) throw issue(403, 'That is not your current PIN.');
+        await tq(`update ${table('member')} set pin_hash=$2 where id=$1`, [id, await hashPin(pepper, next)]);
+        // A new PIN signs out every other device; this one keeps working.
+        await tq(`delete from ${table('session')} where member_id=$1 and digest<>$2`, [id, token]);
+        return { ok: true };
+      }
+      if (body.action === 'resetpin') {
+        const group = await membership(tq, body.group, id);
+        if (group.role !== 'owner') throw issue(403, 'Only the group owner can reset a PIN.');
+        const target = integer(body.member);
+        const next = typeof body.next === 'string' && /^[0-9]{4}$/.test(body.next) ? body.next : '';
+        if (!target || !next) throw issue(400, 'Choose a member and a temporary 4-digit PIN.');
+        if (target === id) throw issue(400, 'Change your own PIN from your profile.');
+        const { rows: [row] } = await tq(`select role from ${table('group_member')} where group_id=$1 and member_id=$2`, [group.id, target]);
+        if (!row) throw issue(404, 'That person is not in this group.');
+        if (row.role === 'owner') throw issue(403, "You cannot reset this member's PIN.");
+        await tq(`update ${table('member')} set pin_hash=$2 where id=$1`, [target, await hashPin(pepper, next)]);
+        await tq(`delete from ${table('session')} where member_id=$1`, [target]);
+        await log(tq, group.id, id, 'member.pinreset', String(target));
+        return { ok: true };
+      }
+      if (body.action === 'signout') {
+        await tq(`delete from ${table('session')} where member_id=$1`, [id]);
+        res.setHeader('Set-Cookie', sessionCookie());
+        return { ok: true };
+      }
       if (body.action === 'create') {
         const name = groupName(body.name), description = groupDescription(body.description || '');
         const { rows: [{ total }] } = await tq(`select count(*)::int as total from ${table('group_member')} where member_id=$1`, [id]);
@@ -581,11 +675,26 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       if (body.action === 'invite') {
         const group = await membership(tq, body.group, id);
         if (!can(group.role, group.permissions, 'invite')) throw issue(403, 'Only administrators can manage the invitation here.');
-        if (group.invite_token && !body.rotate) return { ok: true, invite: group.invite_token };
+        const state = inviteSchema
+          ? { expiresAt: group.inviteExpires || null, maxUses: group.inviteMax ?? null, uses: group.inviteUses || 0 }
+          : null;
+        if (group.invite_token && !body.rotate) return { ok: true, invite: group.invite_token, ...state };
+        // 0 means no expiry or no limit; anything else is picked from a short fixed list.
+        const expiresHours = [0, 24, 168, 720].includes(Number(body.expiresHours)) ? Number(body.expiresHours) : 168;
+        const maxUses = [0, 5, 25, 100].includes(Number(body.maxUses)) ? Number(body.maxUses) : 25;
         const invite = randomBytes(32).toString('base64url');
-        await tq(`update ${table('chat_group')} set invite_digest=$2,invite_token=$3,invite_generation=invite_generation+1 where id=$1`, [group.id, digest(invite), invite]);
+        if (inviteSchema) {
+          await tq(`update ${table('chat_group')} set invite_digest=$2,invite_token=$3,invite_generation=invite_generation+1,
+            invite_expires_at=case when $4::int>0 then clock_timestamp()+$4*interval '1 hour' end,
+            invite_max_uses=case when $5::int>0 then $5::int end,invite_uses=0 where id=$1`,
+          [group.id, digest(invite), invite, expiresHours, maxUses]);
+        } else {
+          await tq(`update ${table('chat_group')} set invite_digest=$2,invite_token=$3,invite_generation=invite_generation+1 where id=$1`,
+            [group.id, digest(invite), invite]);
+        }
         await log(tq, group.id, id, body.rotate ? 'invite.rotate' : 'invite.create');
-        return { ok: true, invite };
+        return { ok: true, invite, expiresAt: expiresHours ? new Date(Date.now() + expiresHours * 3600000).toISOString() : null,
+          maxUses: maxUses || null, uses: 0 };
       }
       if (body.action === 'pin') {
         const message = integer(body.message);
@@ -635,6 +744,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
         for (const key of permissionKeys) {
           const value = body.permissions && body.permissions[key];
           if (value === undefined) continue;
+          if (adminOnlyPermissions.includes(key)) continue;
           if (!['all', 'admins'].includes(value)) throw issue(400, 'Choose who can do this.');
           next[key] = value;
         }
@@ -821,6 +931,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
     try {
       if (req.method !== 'GET' && req.method !== 'POST') throw issue(405, 'Method not allowed.');
       if (!originOkay(req)) throw issue(403, 'Open the team room directly.');
+      await inviteColumns();
       if (req.method === 'POST') return await modify(req, res, await bodyFrom(req));
       const url = new URL(req.url, 'https://room.invalid');
       if (url.searchParams.has('avatar')) {
@@ -866,6 +977,8 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       return json(res, 200, await authorized(req, (tq, id) => view(tq, id, url)));
     } catch (e) {
       if (e.status) return json(res, e.status, { error: e.message });
+      // 42501 means the database grant for a newer feature is missing: say so instead of "try again".
+      if (e.code === '42501') return json(res, 503, { error: 'That is not switched on yet. Ask the room owner to apply the latest update.' });
       // No request bodies, usernames, cookies, secrets, database strings or query params in logs.
       console.error('team-chat: request failed', typeof e.code === 'string' && /^[0-9A-Z_]{2,24}$/.test(e.code) ? e.code : 'INTERNAL');
       return json(res, 503, { error: 'The room is temporarily unavailable. Try again shortly.' });
