@@ -1788,3 +1788,55 @@ dialog[open]::backdrop { animation: fade-in .16s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+/* ---- Telegram-style quick reactions, searchable emoji, big emoji (Dec 2026) ---- */
+.reaction-bar {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px #10343e3d;
+  animation: reaction-in .16s cubic-bezier(.2,1.5,.4,1);
+}
+@keyframes reaction-in { from { opacity: 0; transform: scale(.82) translateY(6px); } }
+.reaction-choice {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: transform .12s ease, background .12s ease;
+}
+.reaction-choice:hover { transform: scale(1.18); background: var(--soft); }
+.reaction-choice[aria-pressed="true"] { background: var(--soft); }
+.reaction-choice.more { font-size: 17px; color: var(--quiet); }
+.emoji-search { width: 100%; border-radius: 10px; padding: 7px 10px; font-size: 13px; background: var(--panel); }
+.emoji-tabs { display: flex; gap: 4px; overflow-x: auto; padding-top: 2px; }
+.emoji-tab {
+  border: 0;
+  background: none;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.emoji-tab[aria-pressed="true"] { background: var(--soft); color: var(--teal); }
+.emoji-panel { max-height: 268px; }
+.message-text.jumbo { font-size: 40px; line-height: 1.15; margin: 2px 0; animation: jumbo-in .28s cubic-bezier(.2,1.4,.4,1); }
+@keyframes jumbo-in { from { transform: scale(.6); opacity: 0; } }
+.typing-dots { display: inline-flex; gap: 2px; margin-inline-start: 3px; vertical-align: middle; }
+.typing-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .45; animation: dot 1.1s infinite; }
+.typing-dots i:nth-child(2) { animation-delay: .18s; }
+.typing-dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes dot { 0%,60%,100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }

@@ -26,7 +26,7 @@ let members = new Map(), messages = new Map(), votes = new Map(), replyIndex = {
 let older = false, pinned = true, rangePaused = false, requestedAnchor = 0;
 let timer, busy = false, rerun = false, heartbeat = 0, typingSent = 0, reading = 0, savingRead = false, readWanted = 0;
 let messageMarks = new Map(), groupMark = '', peopleMark = '', activeId = 0, replyTarget = null;
-let searchTerm = '', searchTimer = 0, pending = null, groupInvite = '';
+let searchTerm = '', searchTimer = 0, pending = null, groupInvite = '', pushKey = null;
 
 function el(tag, cls = '', text = '') {
   const node = document.createElement(tag);
@@ -199,7 +199,13 @@ function membersView() {
     $('pinText').textContent = `${pin.username}: ${(pin.body || 'Message').slice(0, 90)}`;
   }
   const active = people.filter(p => p.id !== me && p.typing).map(p => p.username);
-  $('typing').textContent = active.length === 1 ? `${active[0]} is typing…` : active.length ? `${active.length} people are typing…` : '';
+  const typing = $('typing');
+  typing.textContent = active.length === 1 ? `${active[0]} is typing` : active.length ? `${active.length} people are typing` : '';
+  if (active.length) {
+    const dots = el('span','typing-dots'); dots.setAttribute('aria-hidden','true');
+    dots.append(el('i'),el('i'),el('i'));
+    typing.append(dots);
+  }
 }
 function dialog(title, content) {
   $('dialogTitle').textContent = title; $('dialogBody').replaceChildren(content);
@@ -261,7 +267,9 @@ function messageNode(message, previous) {
   } else if (!message.ballot) {
     if (message.file) bubble.append(fileNode(message));
     if (!message.file || (message.body && message.body !== message.file.name)) {
-      const text = el('p','message-text'); text.dir='auto'; appendText(text, message.body || ''); bubble.append(text);
+      const text = el('p','message-text'); text.dir='auto'; appendText(text, message.body || '');
+      if (isJumboEmoji(message.body)) text.classList.add('jumbo');
+      bubble.append(text);
     }
   }
   const foot = el('div','foot'); foot.append(timeNode(message.sentAt));
@@ -296,6 +304,12 @@ function messageNode(message, previous) {
   }
   return [li];
 }
+function isJumboEmoji(body) {
+  const value = String(body || '').trim();
+  if (!value || [...value].length > 12) return false;
+  if (!/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\s)+$/u.test(value)) return false;
+  return [...value.replace(/\s/gu,'')].length <= 6;
+}
 function appendText(node, body) {
   const names = new Set([...members.values()].map(m => m.username.toLowerCase()));
   for (const part of String(body).split(/(@[\p{L}\p{N}_.-]{2,24})/gu)) {
@@ -303,21 +317,67 @@ function appendText(node, body) {
     else if (part) node.append(document.createTextNode(part));
   }
 }
-const emojiSet = ['😀','😃','😄','😁','😆','😂','🙂','😉','😊','😍','😘','😎','🤔','😐','😴','😮','😢','😭','😅','🙃',
-  '👍','👎','👏','🙌','🙏','🤝','💪','✌️','👀','🤞',
-  '❤️','🧡','💛','💚','💙','💜','🔥','✨','🎉','🎊','🥳','💯','⭐','✅','❌','⚠️','📌','📚','📝','⏰','💡','☕','🍵','🎯','💬','📎','📷','🎵','🏫','🌙'];
+// [emoji, search words] so the panel can be searched the way Telegram's can.
+const emojiData = [
+  ['😀','grin happy smile'],['😃','smile happy'],['😄','smile happy laugh'],['😁','grin teeth'],['😆','laugh lol'],['😂','laugh cry tears'],
+  ['🙂','smile'],['😉','wink'],['😊','blush happy'],['😍','love heart eyes'],['😘','kiss love'],['😎','cool sunglasses'],
+  ['🤔','think hmm'],['😐','neutral'],['😴','sleep tired'],['😮','wow surprise'],['😢','sad cry'],['😭','cry sob'],['😅','sweat laugh'],['🙃','upside down'],
+  ['😤','huff angry'],['😡','angry mad'],['🥺','please puppy'],['🤗','hug'],['🤩','star struck'],['😇','angel'],
+  ['👍','yes thumbs up ok'],['👎','no thumbs down'],['👏','clap bravo'],['🙌','raise hands hooray'],['🙏','please thanks pray'],['🤝','deal handshake'],
+  ['💪','strong'],['✌️','peace victory'],['👀','eyes look'],['🤞','fingers crossed luck'],
+  ['❤️','love heart red'],['🧡','orange heart'],['💛','yellow heart'],['💚','green heart'],['💙','blue heart'],['💜','purple heart'],
+  ['🔥','fire hot'],['✨','sparkles shine'],['🎉','party tada celebrate'],['🎊','confetti party'],['🥳','party face'],['💯','hundred perfect'],
+  ['⭐','star'],['✅','done check yes'],['❌','no cross'],['⚠️','warning'],['📌','pin'],['📚','books study'],['📝','note write'],['⏰','alarm time'],
+  ['💡','idea light'],['☕','coffee tea'],['🍵','tea'],['🎯','target goal'],['💬','chat message'],['📎','clip attach'],['📷','camera photo'],
+  ['🎵','music note'],['🏫','school'],['🌙','moon night'],['☀️','sun'],['🌹','rose flower'],['🎁','gift'],['🏆','trophy win'],['📅','calendar date'],
+  ['🚀','rocket launch'],['💻','laptop work'],['📱','phone'],['🖐️','hand stop'],['🤲','palms'],['👋','wave hello bye'],['🫶','heart hands'],
+  ['😌','relaxed'],['🤯','mind blown'],['🤐','zip quiet'],['🙈','see no evil'],['🫡','salute'],['🤙','call me'],['👌','ok perfect'],
+  ['🍕','pizza food'],['🎂','cake birthday'],['⚽','football'],['🎮','game'],['🎧','headphones'],['🌈','rainbow']
+];
+const emojiSet = emojiData.map(([emoji]) => emoji);
+const emojiGroups = {
+  Recent: [],
+  Smileys: emojiData.slice(0,26).map(([e]) => e),
+  People: emojiData.slice(26,40).map(([e]) => e),
+  Hearts: emojiData.slice(40,60).map(([e]) => e),
+  Things: emojiData.slice(60).map(([e]) => e)
+};
+function recentEmoji() { try { return JSON.parse(localStorage.getItem('bmc.emoji') || '[]').slice(0,16); } catch { return []; } }
+function rememberEmoji(emoji) {
+  const list = [emoji,...recentEmoji().filter(item => item !== emoji)].slice(0,16);
+  try { localStorage.setItem('bmc.emoji',JSON.stringify(list)); } catch {}
+  emojiGroups.Recent = list;
+}
 function buildEmojiPanel() {
   const panel = $('emojiPanel');
   const head = el('div','emoji-head');
   head.append(el('span','emoji-title','Emoji'));
   head.append(button('×','icon-button',() => closeEmoji(),'Close emoji'));
+  const search = el('input','emoji-search'); search.type = 'search'; search.placeholder = 'Search emoji'; search.setAttribute('aria-label','Search emoji');
+  const tabs = el('div','emoji-tabs');
   const grid = el('div','emoji-grid');
-  for (const emoji of emojiSet) {
-    const b = el('button','emoji',emoji); b.type = 'button'; b.setAttribute('aria-label',`Insert ${emoji}`);
-    b.addEventListener('click',() => { insertAtCaret(composer,emoji); composer.focus(); saveDraft(); });
-    grid.append(b);
+  let active = 'Recent';
+  const draw = () => {
+    const term = search.value.trim().toLowerCase();
+    const source = term
+      ? emojiData.filter(([emoji,words]) => words.includes(term) || emoji === term).map(([emoji]) => emoji)
+      : (active === 'Recent' && !emojiGroups.Recent.length ? emojiSet : emojiGroups[active]);
+    grid.replaceChildren(...source.map(emoji => {
+      const b = el('button','emoji',emoji); b.type = 'button'; b.setAttribute('aria-label',`Insert ${emoji}`);
+      b.addEventListener('click',() => { insertAtCaret(composer,emoji); rememberEmoji(emoji); composer.focus(); saveDraft(); });
+      return b;
+    }));
+    if (!source.length) grid.append(el('p','hint','No emoji match that.'));
+  };
+  for (const name of Object.keys(emojiGroups)) {
+    const tab = button(name,'emoji-tab',() => { active = name; search.value = ''; for (const other of tabs.children) other.setAttribute('aria-pressed',String(other.textContent === name)); draw(); },`${name} emoji`);
+    tab.setAttribute('aria-pressed',String(name === active));
+    tabs.append(tab);
   }
-  panel.append(head,grid);
+  search.addEventListener('input',draw);
+  emojiGroups.Recent = recentEmoji();
+  panel.append(head,search,grid,tabs);
+  draw();
 }
 function closeEmoji() { $('emojiPanel').hidden = true; $('emojiButton').setAttribute('aria-expanded','false'); }
 function toggleEmoji() {
@@ -422,6 +482,58 @@ function fileNode(message) {
   card.append(el('span','file-name',file.name),el('span','file-size',sizeText(file.size)));
   return card;
 }
+let pressTimer = 0, pressStart = null, reactionBar = null, reactionOpenedAt = 0;
+function closeReactionBar() { if (reactionBar) { reactionBar.remove(); reactionBar = null; } }
+function openReactionBar(message, anchor) {
+  closeReactionBar();
+  const bar = el('div','reaction-bar');
+  bar.setAttribute('role','menu');
+  bar.setAttribute('aria-label','React to message');
+  for (const [emoji,label] of choices) {
+    const pick = button(emoji,'reaction-choice',() => { closeReactionBar(); react(message,emoji); },label);
+    pick.setAttribute('aria-pressed',String((votes.get(message.id) || []).some(r => r.memberId === me && r.emoji === emoji)));
+    bar.append(pick);
+  }
+  bar.append(button('⋯','reaction-choice more',() => { closeReactionBar(); actionsDialog(message); },'More actions'));
+  document.body.append(bar);
+  const rect = anchor.getBoundingClientRect();
+  const width = bar.offsetWidth || 280, height = bar.offsetHeight || 48;
+  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
+  const top = rect.top - height - 10 < 8 ? Math.min(rect.bottom + 10, window.innerHeight - height - 8) : rect.top - height - 10;
+  bar.style.left = `${Math.round(left)}px`;
+  bar.style.top = `${Math.round(top)}px`;
+  reactionBar = bar; reactionOpenedAt = Date.now();
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch {} }
+}
+function messageFromNode(node) { return node ? messages.get(Number(node.dataset.message)) : null; }
+messageList.addEventListener('pointerdown', event => {
+  const node = event.target.closest('.message');
+  const message = messageFromNode(node);
+  if (!message || event.button === 2) return;
+  pressStart = { x: event.clientX, y: event.clientY, message, node };
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    if (!pressStart) return;
+    openReactionBar(pressStart.message, pressStart.node.querySelector('.bubble') || pressStart.node);
+    pressStart = null;
+  },420);
+});
+messageList.addEventListener('pointermove', event => {
+  if (!pressStart) return;
+  if (Math.hypot(event.clientX - pressStart.x,event.clientY - pressStart.y) > 10) { clearTimeout(pressTimer); pressStart = null; }
+});
+for (const type of ['pointerup','pointercancel','pointerleave']) messageList.addEventListener(type,() => { clearTimeout(pressTimer); pressStart = null; });
+messageList.addEventListener('contextmenu', event => {
+  const node = event.target.closest('.message');
+  const message = messageFromNode(node);
+  if (!message) return;
+  event.preventDefault();
+  openReactionBar(message,node.querySelector('.bubble') || node);
+});
+document.addEventListener('pointerdown', event => { if (reactionBar && !reactionBar.contains(event.target)) closeReactionBar(); });
+window.addEventListener('resize',closeReactionBar);
+// New messages keep scrolling the room; only a real scroll after the bar settles closes it.
+historyPane.addEventListener('scroll',() => { if (Date.now() - reactionOpenedAt > 700) closeReactionBar(); },{passive:true});
 function actionsDialog(message) {
   const box = el('div','actions');
   const own = message.memberId === me;
@@ -639,6 +751,7 @@ function watchGroups() {
 }
 function absorb(data, replace = false, voteIds = []) {
   if (data.profile) profile = data.profile;
+  if (data.pushKey !== undefined) pushKey = data.pushKey;
   me = data.me;
   if (Array.isArray(data.groups)) { groups = data.groups; watchGroups(); }
   if (data.group) { group = data.group; activeId = data.group.id; }
@@ -695,6 +808,22 @@ async function openGroup(id) {
   } catch (error) { fail(error); }
 }
 function notificationsOn() { return 'Notification' in window && Notification.permission === 'granted'; }
+function keyBytes(value) {
+  const padded = (value + '='.repeat((4 - value.length % 4) % 4)).replace(/-/g,'+').replace(/_/g,'/');
+  const raw = atob(padded);
+  return Uint8Array.from([...raw].map(character => character.charCodeAt(0)));
+}
+// Registers this device with the room so alerts arrive while the app is closed.
+async function enablePush() {
+  if (!pushKey || !('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const existing = await registration.pushManager.getSubscription();
+    const subscription = existing || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey) });
+    await call('push-subscribe',{subscription: subscription.toJSON()});
+    return true;
+  } catch { return false; }
+}
 function wantsNotice(message) {
   const g = (message.groupId && groups.find(x => x.id === message.groupId)) || group;
   if (!g) return false;
@@ -723,7 +852,8 @@ function notifyBar() {
     bar.addEventListener('click',async () => {
       try { await Notification.requestPermission(); } catch {}
       bar.hidden = true;
-      toast(notificationsOn() ? 'Notifications are on.' : 'Your browser blocked notifications.');
+      if (notificationsOn()) { const pushed = await enablePush(); toast(pushed ? 'Notifications are on, even when the app is closed.' : 'Notifications are on while the room is open.'); }
+      else toast('Your browser blocked notifications.');
     });
     $('chatPane').insertBefore(bar,$('history'));
   }
@@ -1243,7 +1373,8 @@ function profileDialog() {
     actions.append(button('Turn on notifications','subtle',async () => {
       try {
         await Notification.requestPermission();
-        feedback.textContent = notificationsOn() ? 'Notifications are on.' : 'Your browser blocked notifications.';
+        if (notificationsOn()) { const pushed = await enablePush(); feedback.textContent = pushed ? 'Notifications are on, even when the app is closed.' : 'Notifications are on while the room is open.'; }
+        else feedback.textContent = 'Your browser blocked notifications.';
       } catch { feedback.textContent = 'Notifications are not available here.'; }
     }));
   }
@@ -1574,6 +1705,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/team-chat/s
   try {
     const data = await call();
     bump(); absorb(data,true);
+    if (notificationsOn()) enablePush();
     $('welcome').hidden = true; $('room').hidden = false;
     if (invite) await joinInvite();
     if (groups.length) {

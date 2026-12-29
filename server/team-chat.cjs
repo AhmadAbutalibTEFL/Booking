@@ -1,6 +1,8 @@
 const { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const sharp = require('sharp');
+let webpush = null;
+try { webpush = require('web-push'); } catch { webpush = null; }
 const derive = promisify(scrypt);
 const schema = 'bmc_team_chat';
 const reactions = ['👍', '❤️', '😂', '🎉', '👏', '👀'];
@@ -119,7 +121,15 @@ function permissionsOf(stored) {
   return merged;
 }
 
-function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, fileBudget = 200 * 1024 * 1024 }) {
+function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, fileBudget = 200 * 1024 * 1024,
+  vapid = null, deliver = null }) {
+  const push = webpush && vapid && vapid.publicKey && vapid.privateKey
+    ? { publicKey: vapid.publicKey, send: deliver || ((subscription, payload, options) => webpush.sendNotification(subscription, payload, options)) }
+    : null;
+  if (push && webpush && !deliver) {
+    try { webpush.setVapidDetails(vapid.subject || 'mailto:ahmedabutalib97@gmail.com', vapid.publicKey, vapid.privateKey); }
+    catch { /* a bad key pair leaves push off rather than breaking the room */ }
+  }
   const q = (s, args) => db.query(s, args);
   const table = name => `${schema}.${name}`;
   // Invitation expiry and use limits arrive with migration 20261230010000_team_chat_invite_control.
@@ -133,6 +143,19 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       } catch { inviteSchema = false; }
     }
     return inviteSchema;
+  }
+  async function flushPush({ groupId, senderId, text }) {
+    if (!push || !groupId) return;
+    let rows = [];
+    try {
+      ({ rows } = await q(`select p.endpoint,p.p256dh,p.auth from ${table('push_subscription')} p
+      join ${table('group_member')} gm on gm.group_id=$1 and gm.member_id=p.member_id
+        where p.member_id<>$2 and gm.muted=false and gm.notify<>'mute'`, [groupId, senderId]));
+    } catch { return; }
+    if (!rows.length) return;
+    const payload = JSON.stringify({ title: 'Team Room', body: String(text || 'New message').slice(0,120), group: groupId, url: '/team-chat/' });
+    await Promise.allSettled(rows.map(row => push.send(
+      { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, payload, { TTL: 3600 })));
   }
   const inviteFields = () => inviteSchema
     ? ',g.invite_expires_at as "inviteExpires",g.invite_max_uses as "inviteMax",g.invite_uses as "inviteUses"'
@@ -482,7 +505,7 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
     // Expensive decoding outside DB locks, but only after a valid session and rate check.
     const limits = { avatar: [12, 3600], send: [30, 60], react: [45, 60], presence: [65, 60], edit: [30, 60],
       delete: [30, 60], attach: [24, 600], pin: [40, 600], forward: [30, 600], star: [60, 600], vote: [60, 60], poll: [10, 3600], event: [10, 3600], disappear: [10, 3600], approve: [30, 3600], joinrule: [10, 3600], create: [6, 3600], update: [30, 3600], gavatar: [12, 3600], invite: [20, 3600],
-      add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600], setpin: [5, 3600], resetpin: [6, 3600], signout: [10, 3600] };
+      'push-subscribe': [12, 3600], 'push-unsubscribe': [12, 3600], add: [30, 3600], remove: [20, 3600], notify: [20, 3600], permissions: [20, 3600], role: [20, 3600], owner: [10, 3600], leave: [10, 3600], destroy: [6, 3600], setpin: [5, 3600], resetpin: [6, 3600], signout: [10, 3600] };
     const rule = Object.hasOwn(limits, body.action) ? limits[body.action] : null;
     if (!rule) throw issue(400, 'Unknown room action.');
     const member = await authorized(req, (_q, memberId) => memberId);
@@ -638,6 +661,23 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
         await tq(`update ${table('member')} set pin_hash=$2 where id=$1`, [target, await hashPin(pepper, next)]);
         await tq(`delete from ${table('session')} where member_id=$1`, [target]);
         await log(tq, group.id, id, 'member.pinreset', String(target));
+        return { ok: true };
+      }
+      if (body.action === 'push-subscribe') {
+        if (!push) throw issue(503, 'Notifications are not switched on for this room yet.');
+        const subscription = body.subscription || {};
+        const endpoint = typeof subscription.endpoint === 'string' ? subscription.endpoint : '';
+        const p256dh = subscription.keys && typeof subscription.keys.p256dh === 'string' ? subscription.keys.p256dh : '';
+        const auth = subscription.keys && typeof subscription.keys.auth === 'string' ? subscription.keys.auth : '';
+        if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || p256dh.length < 20 || auth.length < 8) throw issue(400, 'That notification subscription is not valid.');
+        await tq(`insert into ${table('push_subscription')}(member_id,endpoint,p256dh,auth) values ($1,$2,$3,$4)
+          on conflict(endpoint) do update set member_id=excluded.member_id,p256dh=excluded.p256dh,auth=excluded.auth`,
+        [id, endpoint, p256dh, auth]);
+        return { ok: true };
+      }
+      if (body.action === 'push-unsubscribe') {
+        const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
+        if (endpoint) await tq(`delete from ${table('push_subscription')} where endpoint=$1 and member_id=$2`, [endpoint, id]);
         return { ok: true };
       }
       if (body.action === 'signout') {
@@ -913,6 +953,11 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
       }
       throw issue(400, 'Unknown room action.');
     });
+    if (push && result && result.id && ['send','attach','poll','event','forward'].includes(body.action)) {
+      const text = ['poll','event'].includes(body.action) ? body.question
+        : (body.text || body.caption || (body.action === 'attach' ? 'Sent a file' : 'New message'));
+      flushPush({ groupId: integer(body.group), senderId: member, text }).catch(() => {});
+    }
     return json(res, 200, result);
   }
   async function destroy(tq, groupId, actor) {
@@ -974,7 +1019,9 @@ function createHandler(db, { pepper, ipFor, originOkay = requestOriginOkay, file
         res.setHeader('Content-Type', 'image/webp');
         return res.end(Buffer.from(photo));
       }
-      return json(res, 200, await authorized(req, (tq, id) => view(tq, id, url)));
+      const payload = await authorized(req, (tq, id) => view(tq, id, url));
+      payload.pushKey = push ? push.publicKey : null;
+      return json(res, 200, payload);
     } catch (e) {
       if (e.status) return json(res, e.status, { error: e.message });
       // 42501 means the database grant for a newer feature is missing: say so instead of "try again".
