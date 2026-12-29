@@ -1745,3 +1745,46 @@ body {
   .compose-row { gap: 6px; }
 }
 .hint a { color: var(--teal); font-weight: 600; }
+
+/* ---- Live feel: motion, emoji panel, notifications, install (Dec 2026) ---- */
+@keyframes message-in { from { opacity: 0; transform: translateY(7px) scale(.995); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes badge-pop { from { transform: scale(.6); opacity: 0; } }
+.message { animation: message-in .18s ease-out both; }
+dialog[open] .dialog-card { animation: pop-in .16s ease-out; }
+dialog[open]::backdrop { animation: fade-in .16s ease-out; }
+.toast { animation: toast-in .18s ease-out; }
+.badge { animation: badge-pop .18s ease-out; }
+.group-row { transition: background .15s ease, transform .15s ease; }
+.reaction { transition: transform .12s ease, background .12s ease; }
+.reaction:active { transform: scale(.94); }
+.pin-bar { transition: transform .15s ease, box-shadow .15s ease; }
+.emoji-panel { display: flex; flex-direction: column; gap: 4px; max-height: 196px; overflow: auto; animation: pop-in .14s ease-out; }
+.emoji-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--canvas); padding-bottom: 2px; }
+.emoji-title { font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--quiet); }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.notify-bar {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 650;
+  padding: 9px 16px;
+  text-align: start;
+}
+.notify-bar:hover { filter: brightness(.98); }
+#installButton { width: 100%; margin-top: 6px; }
+#cameraButton { flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .compose-row { gap: 4px; }
+  .compose-row .icon-button { width: 34px; height: 34px; }
+  .emoji-grid { grid-template-columns: repeat(7, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
