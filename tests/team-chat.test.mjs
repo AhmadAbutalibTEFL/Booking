@@ -180,8 +180,10 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await y.locator('#history').click({position:{x:6,y:6}});
     await y.locator('.reaction-bar').waitFor({state:'detached'});
     await x.bringToFront();
-    await x.getByRole('button',{name:'✓✓ Seen by 1'}).waitFor();
-    await x.getByRole('button',{name:'✓✓ Seen by 1'}).click();
+    // Read receipts are two ticks now, and the reader list is one tap away.
+    await x.getByRole('button',{name:'Seen by 1'}).waitFor();
+    assert.equal(await x.locator('.foot .ticks.read svg path').count(), 2);
+    await x.getByRole('button',{name:'Seen by 1'}).click();
     await x.getByRole('dialog').getByText('Omar',{exact:true}).waitFor();
     await x.getByRole('button',{name:'Close'}).click();
     await y.bringToFront();
@@ -355,7 +357,17 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.getByRole('button',{name:'Emoji'}).click();
     await x.getByRole('textbox',{name:'Message'}).click();
     await x.getByRole('button',{name:'Insert 🎉'}).waitFor({state:'hidden'});
-    assert.equal(await x.getByRole('button',{name:'Take a photo'}).count(),1);
+    // The paperclip holds photo, document and camera; the round button swaps mic for send.
+    await x.getByRole('button',{name:'Attach a file'}).click();
+    await x.getByRole('button',{name:'Take a photo'}).waitFor();
+    await x.getByRole('button',{name:'Document'}).waitFor();
+    await x.getByRole('button',{name:'Close'}).click();
+    assert.equal(await x.locator('.compose-row.has-text').count(),0,'empty box shows the mic');
+    await x.getByRole('textbox',{name:'Message'}).fill('draft');
+    await x.locator('.compose-row.has-text').waitFor();
+    await x.waitForTimeout(320);
+    if (screenshotDir) await x.screenshot({path: join(screenshotDir,'Team Room - composer typing.png')});
+    await x.getByRole('textbox',{name:'Message'}).fill('');
     // Searchable emoji panel, big emoji messages and the long-press reaction bar.
     await x.getByRole('button',{name:'Emoji'}).click();
     await x.getByLabel('Search emoji').fill('coffee');
