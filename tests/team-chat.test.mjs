@@ -142,7 +142,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.equal((await get(fresh,'?gavatar=1')).status(),401);
     assert.equal((await post(fresh,'register',{invite,username:'Visitor',pin:'1435'},{origin:'https://other.example'})).status(),403);
     assert.equal((await post(fresh,'register',{invite:randomBytes(32).toString('base64url'),username:'Visitor',pin:'1435'})).status(),401);
-    await x.goto(active()); await x.getByText('Open the invitation link from your room owner to join.').waitFor();
+    await x.goto(active()); await x.getByText('Enter your username and PIN to return to your room, or open the invitation link to join.').waitFor();
     await open(x,'Nadia','0164');
     assert.equal(new URL(x.url()).hash,'');
     assert.ok((await desktop.cookies()).some(c => c.name==='__Host-bmc-team' && c.httpOnly && c.secure && c.sameSite==='Strict'));
@@ -539,6 +539,25 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await z.getByRole('button',{name:'Return to room'}).waitFor();
     assert.equal(await z.locator('#room').getAttribute('hidden'), '');
     assert.equal((await get(fresh)).status(),401);
+    // The plain address with no invitation in it: a member still gets back in with name and PIN.
+    await z.goto(active());
+    await z.getByRole('button',{name:'Return to room'}).waitFor();
+    await z.getByLabel('Username',{exact:true}).fill('Omar');
+    await z.getByLabel('4-digit PIN').fill('8320');
+    await z.getByRole('button',{name:'Return to room'}).click();
+    await z.getByRole('button',{name:'More'}).waitFor();
+    // And from the invitation link, the Returning switch does the same.
+    const back = await browser.newContext({ignoreHTTPSErrors:true});
+    const backPage = await back.newPage();
+    await backPage.goto(`${active()}?visit=${Math.random().toString(36).slice(2)}#invite=${invite}`);
+    await backPage.getByRole('button',{name:'Returning'}).click();
+    await backPage.getByLabel('Username',{exact:true}).fill('Omar');
+    await backPage.getByLabel('4-digit PIN').fill('8320');
+    await backPage.getByRole('button',{name:'Return to room'}).click();
+    await backPage.getByRole('button',{name:'More'}).waitFor();
+    await back.close();
+    // These sign-ins used up the PIN-attempt buckets; clear them so the rest of the test is unaffected.
+    await storage.exec(`delete from bmc_team_chat.rate_bucket where id like 'pin:%'`);
 
     // ---- Admin-only pinning and invitations, PIN change and reset ----
     const gradeNow = (await (await get(desktop)).json()).groups.find(g => g.name === 'Grade 6').id;
