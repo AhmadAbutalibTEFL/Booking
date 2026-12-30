@@ -203,8 +203,6 @@ function membersView() {
   const online = people.filter(p => p.online).length;
   $('groupName').textContent = group.name;
   $('groupSub').textContent = `${people.length} ${people.length === 1 ? 'member' : 'members'}${online ? ` · ${online} online` : ''}`;
-  const mine = members.get(me) || profile;
-  if (mine) $('profileButton').replaceChildren(avatar(mine,true));
   const stampKey = JSON.stringify(people.map(p => [p.id,p.username,p.online,p.avatarRev,p.role]));
   if (peopleMark !== stampKey) { $('groupAvatar').replaceChildren(groupAvatar(group)); peopleMark = stampKey; }
   const pin = group.pins && group.pins[0];
@@ -222,6 +220,7 @@ function membersView() {
     typing.append(dots);
   }
 }
+modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
 function dialog(title, content) {
   $('dialogTitle').textContent = title; $('dialogBody').replaceChildren(content);
   if (!modal.open) modal.showModal();
@@ -651,6 +650,7 @@ function actionsDialog(message) {
 $('moreButton').addEventListener('click',() => {
   if (!group) return;
   const box = el('div','actions');
+  box.append(button('My profile','action',() => { modal.close(); profileDialog(); }));
   box.append(button('Create a poll','action',() => pollDialog()));
   box.append(button('Create an event','action',() => eventDialog()));
   box.append(button('Take a photo','action',() => { modal.close(); cameraInput.click(); }));
@@ -1420,7 +1420,6 @@ function resetPinDialog(user) {
   row.append(save,button('Cancel','subtle',() => modal.close()));
   box.append(field,feedback,row); dialog('Reset PIN',box); field.focus();
 }
-$('profileButton').addEventListener('click',profileDialog);
 function profileDialog() {
   const user = members.get(me) || profile;
   if (!user) return;

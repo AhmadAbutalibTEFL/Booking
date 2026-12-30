@@ -109,7 +109,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await page.getByLabel('Username',{exact:true}).fill(name);
     await page.getByLabel('4-digit PIN').fill(pin);
     await page.getByRole('button',{name:returning ? 'Return to room' : 'Create profile'}).click();
-    await page.getByRole('button',{name:'My profile'}).waitFor();
+    await page.getByRole('button',{name:'More'}).waitFor();
   };
   const send = async (page,text) => {
     await page.waitForFunction(() => { const b=document.getElementById('send'); return b && !b.disabled && !document.getElementById('composer').hidden; });
@@ -181,6 +181,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.bringToFront();
     await msg(x,'I’ve got the first draft ready for us to review.').waitFor();
     const draw = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" fill="#285957"/><circle cx="65" cy="48" r="27" fill="#ffc98d"/><path d="M16 128a49 50 0 0 1 98 0" fill="#e59b86"/><path d="M37 49a28 28 0 0 1 54-13l-18 4-11-10-12 15z" fill="#1e333b"/></svg>`)).png().toBuffer();
+    await x.getByRole('button',{name:'More'}).click();
     await x.getByRole('button',{name:'My profile'}).click();
     await x.getByLabel('Choose a profile picture').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:draw});
     await x.getByRole('dialog').waitFor({state:'hidden'});
@@ -248,7 +249,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
       await y.bringToFront();
       await y.screenshot({path:join(screenshotDir,'5-file-removed.png')});
     }
-    await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
+    await y.reload(); await y.getByRole('button',{name:'More'}).waitFor();
     await msg(y,'Perfect. See you all there!').waitFor();
     const z=await fresh.newPage();
     await open(z,'Omar','8320',true);
@@ -467,6 +468,9 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
       await y.getByRole('button',{name:'Insert 🎉'}).waitFor();
       await y.screenshot({path:join(screenshotDir,'Team Room - emoji.png')});
       await y.getByRole('button',{name:'Close emoji'}).click();
+      await y.getByRole('button',{name:'More'}).click();
+      await y.screenshot({path:join(screenshotDir,'Team Room - menu.png')});
+      await y.keyboard.press('Escape');
     }
 
     // Unread divider and jump-to-latest, with a live session.
@@ -478,6 +482,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.ok(teamRoom.unread >= 50, `unread badge should count the fixtures, got ${teamRoom.unread}`);
     await z.reload();
     await z.getByLabel('Open Team Room, ' + teamRoom.unread + ' unread').waitFor();
+    await z.getByRole('button',{name:'More'}).click();
     await z.getByRole('button',{name:'My profile'}).click();
     z.on('dialog',dialog => dialog.accept());
     await z.getByRole('button',{name:'Sign out',exact:true}).click();
@@ -489,7 +494,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     // A member is not offered the pin action or the invitation link, and the server refuses both.
     const omarIdNow = (await (await get(desktop)).json()).members.find(m => m.username === 'Omar').id;
     assert.equal((await post(desktop,'role',{group:gradeNow,member:omarIdNow,role:'member'})).status(),200);
-    await y.reload(); await y.getByRole('button',{name:'My profile'}).waitFor();
+    await y.reload(); await y.getByRole('button',{name:'More'}).waitFor();
     await y.bringToFront();
     const backOnPhone = y.getByRole('button',{name:'Back to groups'});
     if (await backOnPhone.isVisible()) await backOnPhone.click();
@@ -553,7 +558,7 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     const pastEvent = await post(desktop,'event',{group:gradeNow,question:'Yesterday standup',startsAt:new Date(Date.now()-3600000).toISOString(),clientId:randomUUID()});
     assert.equal(pastEvent.status(),200);
     await x.bringToFront();
-    await x.reload(); await x.getByRole('button',{name:'My profile'}).waitFor();
+    await x.reload(); await x.getByRole('button',{name:'More'}).waitFor();
     await openGroup(x,'Grade 6');
     await x.getByText('Four choices?',{exact:true}).waitFor();
     assert.equal(await x.getByRole('button',{name:/^Delta,/}).count(),1);
