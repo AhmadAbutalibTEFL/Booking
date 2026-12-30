@@ -506,7 +506,7 @@ function voiceNode(file) {
   const count = 26;
   const heights = Array.from({length:count},(_,index) => 30 + Math.round(60 * Math.abs(Math.sin((index + 1) * (total % 7 + 1) * 0.7))));
   heights.forEach(height => { const bar = el('span','voice-bar'); bar.style.height = `${height}%`; bars.append(bar); });
-  const time = el('span','voice-time',clockText(file.duration || 0));
+  const time = el('span','voice-time',file.duration > 0 ? clockText(file.duration) : '--:--');
   const progress = el('span','voice-progress');
   bars.append(progress);
   bars.addEventListener('click',event => {
@@ -787,7 +787,7 @@ function visibleNodes() {
   return [...messageList.querySelectorAll('[data-message]')].filter(n => { const r=n.getBoundingClientRect(); return r.top < rect.bottom && r.bottom > rect.top; });
 }
 function render({scroll = false, center = 0} = {}) {
-  membersView(); groupsView(); notifyBar(); installBar();
+  membersView(); groupsView(); notifyBar(); pushBar(); installBar();
   const hasGroup = Boolean(group);
   $('chatPane').classList.toggle('empty-chat',!hasGroup);
   $('noGroup').hidden = hasGroup;
@@ -874,7 +874,7 @@ function absorb(data, replace = false, voteIds = []) {
 }
 let generation = 0;
 function bump() { return ++generation; }
-async function openGroup(id) {
+async function openGroup(id, first = false) {
   if (!id) return;
   activeId = id; group = groups.find(g => g.id === id) || group;
   messages = new Map(); votes = new Map(); replyIndex = {}; messageMarks = new Map(); older = false; rangePaused = false; pinned = true; clearReply();
@@ -888,7 +888,7 @@ async function openGroup(id) {
     const list = ordered();
     const lastRead = page.group?.lastRead || 0;
     let unreadStart = 0;
-    if (lastRead && list.length && list.at(-1).id > lastRead) {
+    if (!first && lastRead && list.length && list.at(-1).id > lastRead) {
       if (list[0].id <= lastRead) unreadStart = list.find(m => m.id > lastRead).id;
       else {
         const ahead = await call(null,null,new URLSearchParams({group:String(id),after:String(lastRead)}));
@@ -1438,6 +1438,30 @@ function resetPinDialog(user) {
   row.append(save,button('Cancel','subtle',() => modal.close()));
   box.append(field,feedback,row); dialog('Reset PIN',box); field.focus();
 }
+// Signing out asks first, in the page rather than in a browser pop-up: Chrome on Android
+// can swallow window.confirm(), which made the tap look like it did nothing at all.
+function confirmLeave(action, feedback) {
+  const box = el('div');
+  box.append(el('p','hint', action === 'signout'
+    ? 'Sign out everywhere? You can sign back in here with your username and PIN.'
+    : 'Sign out on this device? You can sign back in here with your username and PIN.'));
+  const row = el('div','dialog-actions');
+  row.append(
+    button('Sign out','primary',async () => {
+      try {
+        await call(action);
+        modal.close();
+        gate(action === 'signout' ? 'Signed out everywhere. Come back with your username and PIN.' : 'Signed out. Come back with your username and PIN.');
+      } catch (error) {
+        if (feedback) feedback.textContent = error.message;
+        if (modal.open) modal.close();
+      }
+    }, action === 'signout' ? 'Sign out everywhere' : 'Sign out on this device'),
+    button('Cancel','subtle',() => modal.close())
+  );
+  box.append(row);
+  dialog('Sign out', box);
+}
 function profileDialog() {
   const user = members.get(me) || profile;
   if (!user) return;
@@ -1475,16 +1499,9 @@ function profileDialog() {
       } catch { feedback.textContent = 'Notifications are not available here.'; }
     }));
   }
-  actions.append(button('Sign out of all devices','subtle',async () => {
-    if (!confirm('Sign out everywhere? You can sign back in here with your username and PIN.')) return;
-    try { await call('signout'); gate('Signed out everywhere. Come back with your username and PIN.'); }
-    catch(error) { feedback.textContent = error.message; }
-  }));
-  actions.append(button('Sign out','subtle',async () => {
-    if (!confirm('Sign out on this device? You can sign back in here with your username and PIN.')) return;
-    try { await call('logout'); gate('Signed out. Come back with your username and PIN.'); }
-    catch(error) { feedback.textContent = error.message; }
-  }));
+  const leave = action => confirmLeave(action, feedback);
+  actions.append(button('Sign out of all devices','subtle',() => leave('signout')));
+  actions.append(button('Sign out','subtle',() => leave('logout')));
   content.append(info,label,input,feedback,roomLine,actions); dialog('My profile',content);
 }
 function pinDialog() {
@@ -1806,6 +1823,26 @@ window.addEventListener('appinstalled',() => {
   const banner = $('installBar'); if (banner) banner.hidden = true;
   toast('Team Room installed. Open it from your home screen.');
 });
+function pushBar() {
+  let bar = $('pushBar');
+  if (!bar) {
+    bar = el('div','notify-bar push-bar'); bar.id = 'pushBar';
+    const label = el('span','','Get alerts when the room is closed');
+    const go = button('Enable','subtle',async () => {
+      try { await Notification.requestPermission(); } catch {}
+      if (!notificationsOn()) { toast('Your browser blocked notifications.'); return; }
+      const pushed = await enablePush();
+      bar.hidden = true;
+      toast(pushed ? 'Notifications are on, even when the app is closed.' : 'Notifications are on while the room is open.');
+    },'Turn on notifications');
+    const later = button('×','icon-button',() => { bar.hidden = true; try { localStorage.setItem('bmc.push.dismissed','1'); } catch {} },'Not now');
+    bar.append(label,go,later);
+    $('chatPane').insertBefore(bar,$('history'));
+  }
+  const canAsk = 'Notification' in window && Notification.permission === 'default';
+  bar.hidden = !canAsk || !pushKey || !group || localStorage.getItem('bmc.push.dismissed') === '1';
+  return bar;
+}
 function installBar() {
   let bar = $('installBar');
   if (!bar) {
@@ -1832,7 +1869,7 @@ bootTimer = setTimeout(() => stuck('Still loading. Check your connection and rel
       let remembered = 0;
       try { remembered = Number(localStorage.getItem('bmc.group') || 0); } catch {}
       const target = groups.some(g => g.id === remembered) ? remembered : (activeId || groups[0].id);
-      await openGroup(target);
+      await openGroup(target, true);
     } else render();
   } catch(error) {
     if (error.status === 401) gate(invite ? 'Pick a username and PIN, or return to your existing profile.' : 'Open the invitation link from your room owner to join.');
