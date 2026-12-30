@@ -158,6 +158,15 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await y.getByRole('button',{name:'Thumbs up: 1 reaction'}).waitFor({state:'hidden'});
     await longPress(y,hello);
     await y.locator('.reaction-bar').getByRole('button',{name:'Thumbs up',exact:true}).click();
+    // A phone fires pointerdown, then the browser's contextmenu: the bar must not be rebuilt.
+    await y.locator('.message .bubble').first().dispatchEvent('pointerdown',{bubbles:true,clientX:60,clientY:320,button:0,pointerType:'touch'});
+    await y.locator('.reaction-bar').waitFor();
+    const firstOpened = await y.locator('.reaction-bar').getAttribute('data-opened');
+    await y.locator('.message .bubble').first().dispatchEvent('contextmenu',{bubbles:true});
+    await y.waitForTimeout(150);
+    assert.equal(await y.locator('.reaction-bar').getAttribute('data-opened'),firstOpened,'the bar is not rebuilt when the context menu follows a long press');
+    await y.locator('#history').click({position:{x:6,y:6}});
+    await y.locator('.reaction-bar').waitFor({state:'detached'});
     await x.bringToFront();
     await x.getByRole('button',{name:'✓✓ Seen by 1'}).waitFor();
     await x.getByRole('button',{name:'✓✓ Seen by 1'}).click();

@@ -545,9 +545,12 @@ function fileNode(message) {
   card.append(el('span','file-name',file.name),el('span','file-size',sizeText(file.size)));
   return card;
 }
-let pressTimer = 0, pressStart = null, reactionBar = null, reactionOpenedAt = 0;
-function closeReactionBar() { if (reactionBar) { reactionBar.remove(); reactionBar = null; } }
+let pressTimer = 0, pressStart = null, reactionBar = null, reactionOpenedAt = 0, reactionFor = 0;
+function closeReactionBar() { if (reactionBar) { reactionBar.remove(); reactionBar = null; reactionFor = 0; } }
 function openReactionBar(message, anchor) {
+  // A phone long-press fires pointerdown first and the browser's contextmenu about 80ms later.
+  // The second one must not rebuild the bar, or it looks like it pops twice.
+  if (reactionBar && reactionFor === message.id && Date.now() - reactionOpenedAt < 900) return;
   closeReactionBar();
   const bar = el('div','reaction-bar');
   bar.setAttribute('role','menu');
@@ -567,7 +570,8 @@ function openReactionBar(message, anchor) {
   bar.style.left = `${Math.round(left)}px`;
   bar.style.top = `${Math.round(top)}px`;
   bar.style.visibility = 'visible';
-  reactionBar = bar; reactionOpenedAt = Date.now();
+  bar.dataset.opened = String(Date.now());
+  reactionBar = bar; reactionOpenedAt = Date.now(); reactionFor = message.id;
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch {} }
 }
 function messageFromNode(node) { return node ? messages.get(Number(node.dataset.message)) : null; }
@@ -593,6 +597,9 @@ messageList.addEventListener('contextmenu', event => {
   const message = messageFromNode(node);
   if (!message) return;
   event.preventDefault();
+  clearTimeout(pressTimer); pressStart = null;
+  // If the long-press timer already opened it for this message, leave that one alone.
+  if (reactionBar && reactionFor === message.id && Date.now() - reactionOpenedAt < 900) return;
   openReactionBar(message,node.querySelector('.bubble') || node);
 });
 document.addEventListener('pointerdown', event => { if (reactionBar && !reactionBar.contains(event.target)) closeReactionBar(); });
