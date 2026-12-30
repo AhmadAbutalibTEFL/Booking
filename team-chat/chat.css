@@ -1918,9 +1918,9 @@ dialog[open]::backdrop { animation: fade-in .16s ease-out; }
 }
 
 /* Mixed-direction names keep their place next to the avatar (Dec 2026). */
-.member-row > div { direction: ltr; text-align: start; min-width: 0; }
-.member-row .name { display: block; unicode-bidi: plaintext; text-align: start; }
-.message-name { unicode-bidi: plaintext; text-align: start; }
+.member-row > div { direction: ltr; text-align: left; min-width: 0; }
+.member-row .name { display: block; unicode-bidi: plaintext; text-align: left; }
+.message-name { unicode-bidi: plaintext; text-align: left; }
 
 /* ---- Slimmer menus and a bigger way back (Dec 2026) ---- */
 #backButton {

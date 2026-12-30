@@ -563,6 +563,20 @@ function fileNode(message) {
 }
 let pressTimer = 0, pressStart = null, reactionBar = null, reactionOpenedAt = 0, reactionFor = 0;
 function closeReactionBar() { if (reactionBar) { reactionBar.remove(); reactionBar = null; reactionFor = 0; } }
+function placeBar(bar, rect) {
+  const width = bar.offsetWidth || 280, height = bar.offsetHeight || 48;
+  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
+  const top = rect.top - height - 10 < 8 ? Math.min(rect.bottom + 10, window.innerHeight - height - 8) : rect.top - height - 10;
+  bar.style.left = `${Math.round(left)}px`;
+  bar.style.top = `${Math.round(top)}px`;
+}
+// Keeps the bar over its message when the room scrolls itself to a new one.
+function followBar() {
+  if (!reactionBar) return;
+  const node = messageList.querySelector(`[data-message="${reactionFor}"]`);
+  if (!node) { closeReactionBar(); return; }
+  placeBar(reactionBar, (node.querySelector('.bubble') || node).getBoundingClientRect());
+}
 function openReactionBar(message, anchor) {
   // A phone long-press fires pointerdown first and the browser's contextmenu about 80ms later.
   // The second one must not rebuild the bar, or it looks like it pops twice.
@@ -579,12 +593,7 @@ function openReactionBar(message, anchor) {
   bar.append(button('⋯','reaction-choice more',() => { closeReactionBar(); actionsDialog(message); },'More actions'));
   bar.style.visibility = 'hidden';
   document.body.append(bar);
-  const rect = anchor.getBoundingClientRect();
-  const width = bar.offsetWidth || 280, height = bar.offsetHeight || 48;
-  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
-  const top = rect.top - height - 10 < 8 ? Math.min(rect.bottom + 10, window.innerHeight - height - 8) : rect.top - height - 10;
-  bar.style.left = `${Math.round(left)}px`;
-  bar.style.top = `${Math.round(top)}px`;
+  placeBar(bar, anchor.getBoundingClientRect());
   bar.style.visibility = 'visible';
   bar.dataset.opened = String(Date.now());
   reactionBar = bar; reactionOpenedAt = Date.now(); reactionFor = message.id;
@@ -621,7 +630,14 @@ messageList.addEventListener('contextmenu', event => {
 document.addEventListener('pointerdown', event => { if (reactionBar && !reactionBar.contains(event.target)) closeReactionBar(); });
 window.addEventListener('resize',closeReactionBar);
 // New messages keep scrolling the room; only a real scroll after the bar settles closes it.
-historyPane.addEventListener('scroll',() => { if (Date.now() - reactionOpenedAt > 700) closeReactionBar(); },{passive:true});
+// Only a real scroll of the finger or wheel dismisses the bar. The room scrolls itself when a
+// new message arrives, and that used to take the open bar away mid-tap.
+let userScrolled = 0;
+for (const kind of ['wheel','touchmove']) historyPane.addEventListener(kind, () => { userScrolled = Date.now(); },{passive:true});
+historyPane.addEventListener('scroll',() => {
+  if (!reactionBar || Date.now() - reactionOpenedAt < 700) return;
+  if (Date.now() - userScrolled < 600) closeReactionBar(); else followBar();
+ },{passive:true});
 function actionsDialog(message) {
   const box = el('div','actions');
   const own = message.memberId === me;
@@ -1125,7 +1141,7 @@ $('backButton').addEventListener('click',() => document.body.classList.remove('r
 function memberRow(user) {
   const row = el('li',`member-row${user.id === me ? ' current' : ''}`);
   const detail = el('div');
-  const name = el('span','name',user.username); name.dir='auto';
+  const name = el('span','name',user.username);
   const role = user.role === 'owner' ? ' · Owner' : user.role === 'admin' ? ' · Admin' : '';
   detail.append(name,el('span','meta',`${user.id === me ? 'You' : user.online ? 'Online' : 'Offline'}${role}`));
   row.append(avatar(user,true),detail); return row;
