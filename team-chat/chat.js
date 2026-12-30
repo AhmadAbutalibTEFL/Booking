@@ -1768,12 +1768,37 @@ $('fileInput').addEventListener('change',async e => { const file = e.target.file
 let recorder = null, recorded = [], recordStart = 0, recordTicker = 0, recordDiscard = false;
 const recordBar = el('div','recording'); recordBar.hidden = true;
 const recordTime = el('span','record-time','0:00');
-const recordCancel = button('Cancel','subtle',() => stopRecording(true));
-const recordSend = button('Send','primary',() => stopRecording(false));
+const recordHint = el('span','record-hint','← Slide to cancel');
+const recordLock = el('span','record-lock');
+recordLock.append(icon(['M6.5 11h11v9h-11z','M9.5 11V8a2.5 2.5 0 0 1 5 0v3']),el('span','','Hands-free'));
+recordLock.hidden = true;
+const recordCancel = button('','icon-button record-trash',() => stopRecording(true),'Delete this recording');
+recordCancel.append(icon(['M4 7h16','M9.5 7V5h5v2','M6.5 7 7.5 20h9l1-13']));
+recordCancel.hidden = true;
+const recordSend = button('','icon-button record-go',() => stopRecording(false),'Send voice note');
+recordSend.append(icon(['m3 10 17-6-6 17-3-8-8-3Z','m11 13 4-4']));
+recordSend.hidden = true;
 const recordWave = el('span','record-wave');
 for (let i = 0; i < 5; i++) recordWave.append(el('i'));
-recordBar.append(el('span','record-dot'),recordWave,recordTime,recordCancel,recordSend);
+recordBar.append(el('span','record-dot'),recordWave,recordTime,recordHint,recordLock,recordCancel,recordSend);
 $('composer').before(recordBar);
+// Slide up to lock the recording hands-free, slide left to throw it away: the gesture
+// everyone already knows from Telegram and WhatsApp.
+let hold = null, recording = false, suppressClick = 0;
+function recordClock(ms) {
+  const total = Math.floor(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2,'0')},${Math.floor((ms % 1000) / 100)}`;
+}
+function holdState() {
+  const locked = !!(hold && hold.locked);
+  const cancel = !!(hold && hold.cancel && !locked);
+  recordLock.hidden = !locked;
+  recordCancel.hidden = !locked;
+  recordSend.hidden = !locked;
+  recordHint.textContent = locked ? '' : cancel ? 'Release to cancel' : '← Slide to cancel';
+  recordBar.classList.toggle('locked',locked);
+  recordBar.classList.toggle('will-cancel',cancel);
+}
 function clockText(ms) { const total = Math.floor(ms / 1000); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2,'0')}`; }
 function stopRecording(discard) {
   recordDiscard = discard;
@@ -1781,8 +1806,13 @@ function stopRecording(discard) {
   else { recordBar.hidden = true; clearInterval(recordTicker); }
 }
 $('voiceButton').addEventListener('click',async () => {
+  if (Date.now() - suppressClick < 600) return;
   if (recorder && recorder.state === 'recording') { stopRecording(false); return; }
-  if (!group) return;
+  await startRecording();
+});
+async function startRecording() {
+  if (!group || (recorder && recorder.state === 'recording')) return;
+  const mine = hold;
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
   catch (error) {
@@ -1793,18 +1823,20 @@ $('voiceButton').addEventListener('click',async () => {
   try {
     recorder = new MediaRecorder(stream);
     recorded = []; recordStart = Date.now(); recordDiscard = false;
-    recordBar.hidden = false; recordTime.textContent = '0:00';
+    recording = true;
+    recordBar.hidden = false; recordTime.textContent = '0:00,0'; holdState();
     clearInterval(recordTicker);
     recordTicker = setInterval(() => {
       const spent = Date.now() - recordStart;
-      recordTime.textContent = clockText(spent);
+      recordTime.textContent = recordClock(spent);
       if (spent > 10 * 60 * 1000) stopRecording(false);
-    },500);
+    },100);
     recorder.addEventListener('dataavailable',e => { if (e.data.size) recorded.push(e.data); });
     recorder.addEventListener('stop',async () => {
       stream.getTracks().forEach(t => t.stop());
       clearInterval(recordTicker);
-      recordBar.hidden = true;
+      recording = false; hold = null;
+      recordBar.hidden = true; recordBar.classList.remove('locked','will-cancel');
       $('voiceButton').classList.remove('recording');
       const blob = new Blob(recorded,{type:recorder.mimeType || 'audio/webm'});
       const spent = Date.now() - recordStart;
@@ -1822,13 +1854,55 @@ $('voiceButton').addEventListener('click',async () => {
     });
     recorder.start();
     $('voiceButton').classList.add('recording');
-    $('status').textContent = 'Recording… tap Send when you are done.';
+    $('status').textContent = '';
+    // The finger may already be off the button by the time the microphone opens.
+    if (mine && mine.released) finishHold(mine);
   } catch {
     stream.getTracks().forEach(track => track.stop());
     recordBar.hidden = true; clearInterval(recordTicker);
+    recording = false; hold = null;
     $('voiceButton').classList.remove('recording');
     toast('Recording is not available in this browser.');
   }
+}
+function finishHold(mine) {
+  if (mine.cancel) stopRecording(true);
+  else stopRecording(false);
+}
+function buzz(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch {} } }
+$('voiceButton').addEventListener('pointerdown',event => {
+  if (event.pointerType === 'mouse' || !group) return;
+  if (recorder && recorder.state === 'recording') return;
+  hold = { id:event.pointerId, x:event.clientX, y:event.clientY, locked:false, cancel:false, released:false };
+  try { $('voiceButton').setPointerCapture(event.pointerId); } catch {}
+  holdState();
+  startRecording();
+});
+$('voiceButton').addEventListener('pointermove',event => {
+  if (!hold || event.pointerId !== hold.id || !recording) return;
+  const dx = event.clientX - hold.x, dy = event.clientY - hold.y;
+  if (!hold.locked && dy < -56) {
+    hold.locked = true; hold.cancel = false; buzz(14);
+  } else if (!hold.locked) {
+    const cancel = dx < -72;
+    if (cancel !== hold.cancel) buzz(8);
+    hold.cancel = cancel;
+  }
+  holdState();
+});
+const endHold = event => {
+  if (!hold || event.pointerId !== hold.id) return;
+  const mine = hold; mine.released = true;
+  suppressClick = Date.now();
+  if (!recording) return;
+  if (mine.locked) { hold = { ...mine, released:true }; holdState(); return; }
+  finishHold(mine);
+};
+$('voiceButton').addEventListener('pointerup',endHold);
+$('voiceButton').addEventListener('pointercancel',event => {
+  if (!hold || event.pointerId !== hold.id) return;
+  hold.released = true; suppressClick = Date.now();
+  if (recording) stopRecording(true);
 });
 async function installApp() {
   if (installPrompt) {

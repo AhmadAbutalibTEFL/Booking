@@ -101,7 +101,7 @@ test('every element the room script looks up exists in the markup', async () => 
 });
 
 test('two-person mobile and desktop room, groups, roles and permissions', {timeout:180000}, async () => {
-  const browser = await chromium.launch({headless:true});
+  const browser = await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
   const desktop = await browser.newContext({viewport:{width:1365,height:900},ignoreHTTPSErrors:true,colorScheme:'light'});
   const phone = await browser.newContext({...devices['iPhone 13'],ignoreHTTPSErrors:true,colorScheme:'light'});
   const fresh = await browser.newContext({viewport:{width:1100,height:790},ignoreHTTPSErrors:true});
@@ -213,6 +213,29 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await x.setInputFiles('#fileInput',{name:'note.webm',mimeType:'audio/webm',buffer:Buffer.alloc(2400,9)});
     await x.locator('.voice').first().waitFor();
     assert.equal(await x.locator('.voice audio').count(),1);
+    // Holding the mic: slide left throws it away, slide up locks it hands-free.
+    const micBox = await y.locator('#voiceButton').boundingBox();
+    const cx = micBox.x + micBox.width / 2, cy = micBox.y + micBox.height / 2;
+    const press = (type,px,py) => y.evaluate(({type,px,py}) => {
+      document.getElementById('voiceButton').dispatchEvent(new PointerEvent(type,{pointerId:11,pointerType:'touch',clientX:px,clientY:py,bubbles:true}));
+    },{type,px,py});
+    await press('pointerdown',cx,cy);
+    await y.locator('div.recording').waitFor();
+    await y.getByText('← Slide to cancel').waitFor();
+    await press('pointermove',cx - 100,cy);
+    await y.getByText('Release to cancel').waitFor();
+    await press('pointerup',cx - 100,cy);
+    await y.locator('div.recording').waitFor({state:'hidden'});
+    await press('pointerdown',cx,cy);
+    await y.locator('div.recording').waitFor();
+    await press('pointermove',cx,cy - 80);
+    await y.getByText('Hands-free').waitFor();
+    await y.waitForTimeout(260);
+    if (screenshotDir) { await mkdir(screenshotDir,{recursive:true}); await y.screenshot({path:join(screenshotDir,'Team Room - recording locked.png')}); }
+    await press('pointerup',cx,cy - 80);
+    await y.locator('div.recording').waitFor();
+    await y.getByRole('button',{name:'Send voice note'}).click();
+    await y.locator('div.recording').waitFor({state:'hidden'});
     await y.bringToFront();
     await y.locator('.msg-image').first().waitFor();
     if (screenshotDir) {
@@ -487,9 +510,9 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
       await x.getByRole('button',{name:'Close'}).click();
       await x.screenshot({path:join(screenshotDir,'Team Room - desktop.png')});
       await y.bringToFront(); await y.screenshot({path:join(screenshotDir,'Team Room - phone.png')});
-      await y.getByRole('button',{name:'More'}).click();
       await y.getByRole('button',{name:'Emoji'}).click();
       await y.getByRole('button',{name:'Insert 🎉'}).waitFor();
+      await y.waitForTimeout(260);
       await y.screenshot({path:join(screenshotDir,'Team Room - emoji.png')});
       await y.getByRole('button',{name:'Close emoji'}).click();
       await y.getByRole('button',{name:'More'}).click();
