@@ -496,9 +496,13 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     await z.getByLabel('Open Team Room, ' + teamRoom.unread + ' unread').waitFor();
     await z.getByRole('button',{name:'More'}).click();
     await z.getByRole('button',{name:'My profile'}).click();
-    z.on('dialog',dialog => dialog.accept());
     await z.getByRole('button',{name:'Sign out',exact:true}).click();
+    await z.getByRole('button',{name:'Sign out on this device'}).click();
     await z.getByText('Signed out. Come back with your username and PIN.').waitFor();
+    // Back at the way in, with the room gone: the tap actually did something.
+    await z.getByLabel('Username',{exact:true}).waitFor();
+    await z.getByRole('button',{name:'Return to room'}).waitFor();
+    assert.equal(await z.locator('#room').getAttribute('hidden'), '');
     assert.equal((await get(fresh)).status(),401);
 
     // ---- Admin-only pinning and invitations, PIN change and reset ----
@@ -541,6 +545,10 @@ test('two-person mobile and desktop room, groups, roles and permissions', {timeo
     assert.equal((await post(fresh,'join',{invite:limitedInvite},{'x-test-source':'full'})).status(),401);
     await storage.query(`update bmc_team_chat.chat_group set invite_max_uses=5,invite_uses=0 where id=$1`,[gradeNow]);
     // Push subscriptions: stored for this device, used for new messages, removed when it leaves.
+    // A browser that has not been asked yet gets a visible way to turn notifications on.
+    await y.addInitScript(() => { try { Object.defineProperty(Notification,'permission',{configurable:true,get:()=> 'default'}); } catch {} });
+    await y.reload();
+    await y.locator('#pushBar').waitFor();
     const pushSubscription = { endpoint:'https://push.example/room-1', keys:{ p256dh:'B'.repeat(87), auth:'C'.repeat(22) } };
     assert.equal((await post(phone,'push-subscribe',{subscription:pushSubscription})).status(),200);
     delivered.length = 0;
