@@ -14,9 +14,9 @@
   <meta name="apple-mobile-web-app-title" content="Team Room">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
-  <link rel="stylesheet" href="/team-chat/chat.css">
-  <script defer src="/team-chat/qr.js"></script>
-  <script defer src="/team-chat/chat.js"></script>
+  <link rel="stylesheet" href="/team-chat/chat.css?v=3">
+  <script defer src="/team-chat/qr.js?v=3"></script>
+  <script defer src="/team-chat/chat.js?v=3"></script>
 </head>
 <body>
   <main class="workspace" aria-label="BookMyClass Team Room">
@@ -49,6 +49,8 @@
         <ul id="groups" aria-label="Groups"></ul>
         <p id="noGroups" class="side-note" hidden>No groups yet. Create one, or open an invitation link.</p>
         <div class="side-foot">
+          <!-- Kept so a copy of the script cached by an older service worker still starts. -->
+          <button id="profileButton" type="button" hidden aria-hidden="true"></button>
           <button id="newGroup" class="primary" type="button">New group</button>
         </div>
       </aside>

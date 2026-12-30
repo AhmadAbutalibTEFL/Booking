@@ -88,6 +88,18 @@ test('migration restricts room and booking access to their own roles',async () =
   assert.equal(group.invite_digest,digest(invite));
 });
 
+test('every element the room script looks up exists in the markup', async () => {
+  const [script, html] = await Promise.all([
+    readFile(new URL('../team-chat/chat.js', import.meta.url),'utf8'),
+    readFile(new URL('../team-chat/index.html', import.meta.url),'utf8')
+  ]);
+  const looked = new Set([...script.matchAll(/\$\('([A-Za-z][\w-]*)'\)/g)].map(m => m[1]));
+  const made = new Set([...script.matchAll(/\.id\s*=\s*'([\w-]+)'|setAttribute\('id',\s*'([\w-]+)'\)/g)].map(m => m[1] || m[2]));
+  const markup = new Set([...html.matchAll(/id="([\w-]+)"/g)].map(m => m[1]));
+  const missing = [...looked].filter(id => !markup.has(id) && !made.has(id));
+  assert.deepEqual(missing, [], `chat.js looks up ids the page does not have: ${missing.join(', ')}`);
+});
+
 test('two-person mobile and desktop room, groups, roles and permissions', {timeout:180000}, async () => {
   const browser = await chromium.launch({headless:true});
   const desktop = await browser.newContext({viewport:{width:1365,height:900},ignoreHTTPSErrors:true,colorScheme:'light'});
