@@ -133,7 +133,10 @@ $('newMode').addEventListener('click',() => selectMode('register'));
 $('returnMode').addEventListener('click',() => selectMode('login'));
 $('join').addEventListener('submit', async e => {
   e.preventDefault();
-  if (!invite || $('joinButton').disabled) return;
+  // A returning member signs in with their name and PIN and no invitation at all;
+  // only a brand new profile needs the link.
+  if ($('joinButton').disabled) return;
+  if (!invite && mode === 'register') { $('gateError').textContent = 'Open the invitation link to create a profile.'; return; }
   $('joinButton').disabled = true; $('gateError').textContent = '';
   try {
     const result = await call(mode,{...(invite ? {invite} : {}),username:$('username').value,pin:$('pin').value});
@@ -1980,7 +1983,7 @@ bootTimer = setTimeout(() => stuck('Still loading. Check your connection and rel
       await openGroup(target, true);
     } else render();
   } catch(error) {
-    if (error.status === 401) gate(invite ? 'Pick a username and PIN, or return to your existing profile.' : 'Open the invitation link from your room owner to join.');
+    if (error.status === 401) gate(invite ? 'Pick a username and PIN, or return to your existing profile.' : 'Enter your username and PIN to return to your room, or open the invitation link to join.');
     else gate('Unable to open the team room.',error.message);
   }
 })();
