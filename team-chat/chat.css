@@ -1921,3 +1921,24 @@ dialog[open]::backdrop { animation: fade-in .16s ease-out; }
 .member-row > div { direction: ltr; text-align: start; min-width: 0; }
 .member-row .name { display: block; unicode-bidi: plaintext; text-align: start; }
 .message-name { unicode-bidi: plaintext; text-align: start; }
+
+/* ---- Slimmer menus and a bigger way back (Dec 2026) ---- */
+#backButton {
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 50%;
+  margin-inline-end: 2px;
+}
+#backButton svg { width: 26px; height: 26px; stroke-width: 2.1; }
+#backButton:hover { background: var(--canvas); }
+.dialog-card { padding: 13px 14px 14px; border-radius: 18px; }
+.dialog-heading { margin-bottom: 8px; }
+.dialog-heading h2 { font-size: 16px; }
+.actions { gap: 3px; margin-top: 4px; }
+.action { padding: 8px 10px; font-size: 13.5px; border-radius: 9px; }
+.dialog-actions { gap: 6px; margin-top: 10px; }
+.dialog-emoji { gap: 4px; }
+.field-label { margin-top: 8px; }
+@media (max-width: 700px) {
+  dialog .dialog-card { max-height: 86vh; overflow: auto; }
+}

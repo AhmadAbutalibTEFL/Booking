@@ -203,8 +203,6 @@ function membersView() {
   const online = people.filter(p => p.online).length;
   $('groupName').textContent = group.name;
   $('groupSub').textContent = `${people.length} ${people.length === 1 ? 'member' : 'members'}${online ? ` · ${online} online` : ''}`;
-  const mine = members.get(me) || profile;
-  if (mine) $('profileButton').replaceChildren(avatar(mine,true));
   const stampKey = JSON.stringify(people.map(p => [p.id,p.username,p.online,p.avatarRev,p.role]));
   if (peopleMark !== stampKey) { $('groupAvatar').replaceChildren(groupAvatar(group)); peopleMark = stampKey; }
   const pin = group.pins && group.pins[0];
@@ -222,6 +220,7 @@ function membersView() {
     typing.append(dots);
   }
 }
+modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
 function dialog(title, content) {
   $('dialogTitle').textContent = title; $('dialogBody').replaceChildren(content);
   if (!modal.open) modal.showModal();
@@ -545,9 +544,12 @@ function fileNode(message) {
   card.append(el('span','file-name',file.name),el('span','file-size',sizeText(file.size)));
   return card;
 }
-let pressTimer = 0, pressStart = null, reactionBar = null, reactionOpenedAt = 0;
-function closeReactionBar() { if (reactionBar) { reactionBar.remove(); reactionBar = null; } }
+let pressTimer = 0, pressStart = null, reactionBar = null, reactionOpenedAt = 0, reactionFor = 0;
+function closeReactionBar() { if (reactionBar) { reactionBar.remove(); reactionBar = null; reactionFor = 0; } }
 function openReactionBar(message, anchor) {
+  // A phone long-press fires pointerdown first and the browser's contextmenu about 80ms later.
+  // The second one must not rebuild the bar, or it looks like it pops twice.
+  if (reactionBar && reactionFor === message.id && Date.now() - reactionOpenedAt < 900) return;
   closeReactionBar();
   const bar = el('div','reaction-bar');
   bar.setAttribute('role','menu');
@@ -567,7 +569,8 @@ function openReactionBar(message, anchor) {
   bar.style.left = `${Math.round(left)}px`;
   bar.style.top = `${Math.round(top)}px`;
   bar.style.visibility = 'visible';
-  reactionBar = bar; reactionOpenedAt = Date.now();
+  bar.dataset.opened = String(Date.now());
+  reactionBar = bar; reactionOpenedAt = Date.now(); reactionFor = message.id;
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch {} }
 }
 function messageFromNode(node) { return node ? messages.get(Number(node.dataset.message)) : null; }
@@ -593,6 +596,9 @@ messageList.addEventListener('contextmenu', event => {
   const message = messageFromNode(node);
   if (!message) return;
   event.preventDefault();
+  clearTimeout(pressTimer); pressStart = null;
+  // If the long-press timer already opened it for this message, leave that one alone.
+  if (reactionBar && reactionFor === message.id && Date.now() - reactionOpenedAt < 900) return;
   openReactionBar(message,node.querySelector('.bubble') || node);
 });
 document.addEventListener('pointerdown', event => { if (reactionBar && !reactionBar.contains(event.target)) closeReactionBar(); });
@@ -644,6 +650,7 @@ function actionsDialog(message) {
 $('moreButton').addEventListener('click',() => {
   if (!group) return;
   const box = el('div','actions');
+  box.append(button('My profile','action',() => { modal.close(); profileDialog(); }));
   box.append(button('Create a poll','action',() => pollDialog()));
   box.append(button('Create an event','action',() => eventDialog()));
   box.append(button('Take a photo','action',() => { modal.close(); cameraInput.click(); }));
@@ -1413,7 +1420,6 @@ function resetPinDialog(user) {
   row.append(save,button('Cancel','subtle',() => modal.close()));
   box.append(field,feedback,row); dialog('Reset PIN',box); field.focus();
 }
-$('profileButton').addEventListener('click',profileDialog);
 function profileDialog() {
   const user = members.get(me) || profile;
   if (!user) return;
