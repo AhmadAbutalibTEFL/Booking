@@ -1,7 +1,7 @@
 /* Team Room service worker.
    Caches only the app shell so the room opens fast and shows a clear offline notice.
    Chat data is never cached: every /api/team-chat request goes straight to the network. */
-const VERSION = 'team-room-v1';
+const VERSION = 'team-room-v2';
 const SHELL = ['/team-chat/', '/team-chat/chat.js', '/team-chat/chat.css', '/team-chat/qr.js',
   '/team-chat/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -27,10 +27,11 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (url.pathname.startsWith('/team-chat/') || url.pathname.startsWith('/icons/')) {
-    event.respondWith(caches.match(request).then(hit => hit || fetch(request).then(response => {
+    // Network first: a cached page shell must never outlive the build it belongs to.
+    event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(VERSION).then(cache => cache.put(request, response.clone()));
       return response;
-    })));
+    }).catch(() => caches.match(request)));
   }
 });
 

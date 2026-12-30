@@ -1,6 +1,22 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const api = '/api/team-chat';
+// A cached copy of an older script can outlive the markup it was written for, and the
+// room then sits on "Checking room access…" forever with nothing to tap. Say so instead.
+let booted = false;
+let bootTimer = 0;
+function stuck(message, detail = '') {
+  if (booted || !$('room') || $('room').hidden === false) return;
+  try {
+    if ($('welcome')) $('welcome').hidden = false;
+    if ($('room')) $('room').hidden = true;
+    if ($('gateCopy')) $('gateCopy').textContent = message;
+    const box = $('gateError');
+    if (box) { box.textContent = detail ? `${detail} ` : ''; box.append(button('Reload','subtle',() => location.reload(),'Reload the room')); }
+  } catch {}
+}
+addEventListener('error', () => stuck('The room could not start on this device.','Reload to pick up the newest version.'));
+addEventListener('unhandledrejection', () => stuck('The room could not start on this device.','Reload to pick up the newest version.'));
 const choices = [['👍','Thumbs up'],['❤️','Heart'],['😂','Laugh'],['🎉','Celebrate'],['👏','Applause'],['👀','Eyes']];
 const stamp = new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',hour12:true});
 const day = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'});
@@ -105,7 +121,8 @@ function fail(error) {
 function selectMode(value) {
   if (!invite) value = 'login';
   mode = value;
-  $('newMode').parentElement.hidden = !invite;
+  const modeSwitch = $('newMode')?.parentElement;
+  if (modeSwitch) modeSwitch.hidden = !invite;
   $('newMode').setAttribute('aria-pressed',String(value === 'register'));
   $('returnMode').setAttribute('aria-pressed',String(value === 'login'));
   $('joinButton').textContent = value === 'register' ? 'Create profile' : 'Return to room';
@@ -826,6 +843,7 @@ function watchGroups() {
   }
 }
 function absorb(data, replace = false, voteIds = []) {
+  booted = true; if (bootTimer) clearTimeout(bootTimer);
   if (data.profile) profile = data.profile;
   if (data.pushKey !== undefined) pushKey = data.pushKey;
   me = data.me;
@@ -1801,13 +1819,14 @@ function installBar() {
   bar.hidden = !installWanted || localStorage.getItem('bmc.install.dismissed') === '1' || !group;
   return bar;
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/team-chat/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/team-chat/sw.js',{updateViaCache:'none'}).catch(() => {});
+bootTimer = setTimeout(() => stuck('Still loading. Check your connection and reload.'),20000);
 (async () => {
   try {
     const data = await call();
     bump(); absorb(data,true);
     if (notificationsOn()) enablePush();
-    $('welcome').hidden = true; $('room').hidden = false;
+    $('welcome').hidden = true; $('room').hidden = false; booted = true; clearTimeout(bootTimer);
     if (invite) await joinInvite();
     if (groups.length) {
       let remembered = 0;
