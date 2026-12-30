@@ -98,7 +98,7 @@ function gate(message, error = '') {
   me = 0; profile = null; groups = []; group = null; activeId = 0; clearTimeout(timer); heartbeat = 0; busy = false; rerun = false;
   messages = new Map(); members = new Map(); votes = new Map(); replyIndex = {}; messageMarks = new Map(); groupMark = ''; peopleMark = '';
   rangePaused = false; requestedAnchor = 0; reading = 0; readWanted = 0; savingRead = false; pinned = true; replyTarget = null;
-  messageList.replaceChildren(); $('groups').replaceChildren(); composer.value = ''; $('pin').value = '';
+  messageList.replaceChildren(); $('groups').replaceChildren(); composer.value = ''; if (typeof composerState === 'function') composerState(); $('pin').value = '';
   $('room').hidden = true; $('welcome').hidden = false; $('entry').hidden = false;
   // Without an invitation this is the way back in: name and PIN, nothing else.
   if (!invite) selectMode('login');
@@ -276,6 +276,20 @@ function quoteFor(message) {
   }
   return null;
 }
+// One tick sent, two ticks read, the way every other messenger does it. The
+// reader list is still one tap away instead of written out in the bubble.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function tickNode(message, readers) {
+  const seen = readers.length > 0;
+  const node = seen ? button('','ticks read',() => readDialog(message),`Seen by ${readers.length}`) : el('span','ticks');
+  if (!seen) node.setAttribute('aria-label','Sent');
+  const svg = document.createElementNS(SVGNS,'svg');
+  svg.setAttribute('viewBox','0 0 18 12'); svg.setAttribute('aria-hidden','true');
+  const first = document.createElementNS(SVGNS,'path'); first.setAttribute('d','M1.2 6.6 4.4 9.8 10.6 2.4'); svg.append(first);
+  if (seen) { const second = document.createElementNS(SVGNS,'path'); second.setAttribute('d','M6.6 8.6 8.2 10.2 15.4 2.4'); svg.append(second); }
+  node.append(svg);
+  return node;
+}
 function messageNode(message, previous) {
   const user = members.get(message.memberId), own = message.memberId === me;
   const li = el('li','message' + (own ? ' own' : '')); li.dataset.message = String(message.id);
@@ -306,8 +320,7 @@ function messageNode(message, previous) {
   const foot = el('div','foot'); foot.append(timeNode(message.sentAt));
   if (message.editedAt && !message.deletedAt) foot.append(el('span','edited','edited'));
   const readers = own ? readBy(message) : [];
-  if (readers.length) foot.append(button(`✓✓ Seen by ${readers.length}`,'seen',() => readDialog(message)));
-  else if (own) foot.append(el('span','','✓ Sent'));
+  if (own) foot.append(tickNode(message, readers));
   bubble.append(foot); groupBox.append(bubble);
   const active = votes.get(message.id) || [];
   if (active.length) {
@@ -432,7 +445,7 @@ function insertAtCaret(field, text) {
 }
 function draftKey(id) { return `bmc.draft.${id}`; }
 function saveDraft() { try { if (activeId) localStorage.setItem(draftKey(activeId),composer.value); } catch {} }
-function loadDraft() { try { composer.value = (activeId && localStorage.getItem(draftKey(activeId))) || ''; } catch { composer.value = ''; } }
+function loadDraft() { try { composer.value = (activeId && localStorage.getItem(draftKey(activeId))) || ''; } catch { composer.value = ''; } composerState(); }
 function clearDraft() { try { if (activeId) localStorage.removeItem(draftKey(activeId)); } catch {} }
 function ballotNode(message) {
   const ballot = message.ballot;
@@ -686,9 +699,6 @@ $('moreButton').addEventListener('click',() => {
   box.append(button('My profile','action',() => { modal.close(); profileDialog(); }));
   box.append(button('Create a poll','action',() => pollDialog()));
   box.append(button('Create an event','action',() => eventDialog()));
-  box.append(button('Take a photo','action',() => { modal.close(); cameraInput.click(); }));
-  box.append(button('Send a photo or file','action',() => { modal.close(); $('fileInput').click(); }));
-  box.append(button('Emoji','action',() => { modal.close(); $('emojiPanel').hidden = false; $('emojiButton').setAttribute('aria-expanded','true'); composer.focus(); }));
   box.append(button('Install the app','action',() => { modal.close(); installApp(); }));
   box.append(el('p','hint','Photos, PDF, Word, Excel, PowerPoint and text files up to 3 MB. Drag a file onto the chat to send it.'));
   dialog('More',box);
@@ -1031,7 +1041,7 @@ $('composer').addEventListener('submit',async e => {
   try {
     await call('send',pending);
     if (generation !== current) return;
-    if (composer.value.trim() === text) composer.value = '';
+    if (composer.value.trim() === text) { composer.value = ''; composerState(); }
     mentionList().hidden = true; mentionPick = null;
     clearDraft();
     pending = null; pinned = true; clearReply();
@@ -1078,7 +1088,12 @@ function applyMention(username) {
   composer.selectionStart = composer.selectionEnd = caret;
   mentionList().hidden = true; mentionPick = null; composer.focus(); saveDraft();
 }
+function composerState() {
+  const row = $('composer').querySelector('.compose-row');
+  if (row) row.classList.toggle('has-text', composer.value.trim().length > 0);
+}
 composer.addEventListener('input',() => {
+  composerState();
   saveDraft();
   updateMentions();
   const now = Date.now();
@@ -1728,12 +1743,15 @@ async function uploadFile(file) {
 const cameraInput = el('input'); cameraInput.type = 'file'; cameraInput.accept = 'image/*'; cameraInput.id = 'cameraInput'; cameraInput.hidden = true;
 cameraInput.setAttribute('capture','environment');
 cameraInput.addEventListener('change',async () => { const shot = cameraInput.files[0]; cameraInput.value = ''; await uploadFile(shot); });
-const cameraButton = button('','icon-button',() => cameraInput.click(),'Take a photo');
-cameraButton.id = 'cameraButton'; cameraButton.title = 'Take a photo';
-cameraButton.append(icon(['M4 8h3l2-3h6l2 3h3v11H4Z','M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z']));
 $('chatPane').append(cameraInput);
-$('attachButton').after(cameraButton);
-$('attachButton').addEventListener('click',() => $('fileInput').click());
+function pickFile(accept) { const input = $('fileInput'); input.accept = accept; input.click(); }
+$('attachButton').addEventListener('click', () => {
+  const box = el('div','actions');
+  box.append(button('Photo or video','action',() => { modal.close(); pickFile('image/*,video/*'); }));
+  box.append(button('Document','action',() => { modal.close(); pickFile('application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt'); }));
+  box.append(button('Take a photo','action',() => { modal.close(); cameraInput.click(); }));
+  dialog('Attach', box);
+});
 const chatPane = $('chatPane');
 for (const type of ['dragenter','dragover']) chatPane.addEventListener(type,event => {
   if (!group || ![...(event.dataTransfer?.types || [])].includes('Files')) return;

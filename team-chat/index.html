@@ -57,10 +57,11 @@
 
       <div class="chat" id="chatPane">
         <header class="topbar">
-          <button id="backButton" class="icon-button back" type="button" aria-label="Back to groups">←</button>
+          <button id="backButton" class="back" type="button" aria-label="Back to groups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5"/><path d="m11.5 18.5-6.5-6.5 6.5-6.5"/></svg></button>
           <span id="groupAvatar" class="group-avatar-slot" aria-hidden="true"></span>
           <div class="topcopy"><h2 id="groupName">Team Room</h2><button id="groupInfoButton" type="button" aria-label="Group info"><span id="groupSub">Connecting…</span></button></div>
           <button id="searchButton" class="icon-button" type="button" aria-label="Search this group" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg></button>
+          <button id="moreButton" class="icon-button" type="button" aria-label="More" title="More">⋯</button>
         </header>
         <div id="searchBar" class="search-bar" hidden>
           <input id="searchInput" type="search" aria-label="Search messages" placeholder="Search messages" autocomplete="off">
@@ -87,12 +88,15 @@
           <div class="activity"><span id="typing" role="status"></span><span id="status" role="status"></span></div>
           <div id="emojiPanel" class="emoji-panel" hidden aria-label="Emoji"></div>
           <div class="compose-row">
+            <button id="emojiButton" class="icon-button face" type="button" aria-label="Emoji" title="Emoji" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.4 14.2a4.6 4.6 0 0 0 7.2 0"/><circle cx="9" cy="9.6" r=".95" fill="currentColor" stroke="none"/><circle cx="15" cy="9.6" r=".95" fill="currentColor" stroke="none"/></svg></button>
+            <label for="text" class="visually-hidden">Message</label><textarea id="text" placeholder="Message" rows="1" maxlength="2000" dir="auto" enterkeyhint="send"></textarea>
             <button id="attachButton" class="icon-button" type="button" aria-label="Attach a file" title="Attach a file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/></svg></button>
+            <div class="action-slot">
+              <button id="voiceButton" class="round-action" type="button" aria-label="Record a voice note" title="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+              <button class="send round-action" id="send" aria-label="Send message" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 17-6-6 17-3-8-8-3Z"/><path d="m11 13 4-4"/></svg></button>
+            </div>
             <input id="fileInput" type="file" hidden accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt">
-            <button id="voiceButton" class="icon-button" type="button" aria-label="Record a voice note" title="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-            <button id="emojiButton" class="icon-button" type="button" aria-label="Emoji" title="Emoji">☺</button>
-            <button id="moreButton" class="icon-button" type="button" aria-label="More" title="More">⋯</button>
-            <label for="text" class="visually-hidden">Message</label><textarea id="text" placeholder="Write a message…" rows="1" maxlength="2000" dir="auto" enterkeyhint="send"></textarea><button class="send" id="send" aria-label="Send message" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 17-6-6 17-3-8-8-3Z"/><path d="m11 13 4-4"/></svg></button></div>
+          </div>
         </form>
       </div>
     </section>
